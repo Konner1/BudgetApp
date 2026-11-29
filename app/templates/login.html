@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in · Budget</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="login-body">
+  <main class="login">
+    <div class="brand dark">Budget</div>
+    <h1>Welcome back</h1>
+    <p class="lede">Where the money went this week, and what's left.</p>
+    {% if error %}<div class="note bad" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" action="/login">
+      <label>Email
+        <input type="email" name="email" value="{{ 'demo-a1@example.com' if demo }}" autocomplete="username">
+      </label>
+      <label>Password
+        <input type="password" name="password" {% if demo %}placeholder="Anything works in demo mode"{% endif %} autocomplete="current-password">
+      </label>
+      <button class="btn wide" type="submit">Log in</button>
+    </form>
+    {% if demo %}<p class="fine">Demo mode: just press Log in. Try <b>demo-b1@example.com</b> to see a different household.</p>{% endif %}
+  </main>
+</body>
+</html>

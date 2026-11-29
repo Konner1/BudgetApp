@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ring, status, import_form %}
+{% block title %}Dashboard · Budget{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <div class="eyebrow">{{ range_label }}</div>
+    <h1>{{ title }}</h1>
+  </div>
+  <div class="controls">
+    <div class="seg" role="tablist"><a class="on" href="/dashboard">Week</a><a href="/dashboard/month">Month</a></div>
+    <div class="step">
+      <a href="/dashboard?d={{ prev }}" aria-label="Previous week">‹</a>
+      {% if next %}<a href="/dashboard?d={{ next }}" aria-label="Next week">›</a>{% else %}<span class="off">›</span>{% endif %}
+    </div>
+  </div>
+</header>
+
+<section class="panel rings">
+  {% for r in rings %}
+  <div class="ring-cell">
+    {{ ring(r) }}
+    <h2>{{ r.label }}</h2>
+    <p class="{{ 'warn' if r.over }}">{{ status(r) }}</p>
+  </div>
+  {% endfor %}
+</section>
+
+<p class="summary">
+  <b>{{ total|usd2 }}</b> spent this week across everything.
+  {% if loose %}<span class="dot"></span>{{ loose }} transaction{{ 's' if loose != 1 }} still need{{ '' if loose != 1 else 's' }} a category.{% endif %}
+</p>
+
+<section class="panel pad">{{ import_form(accounts, "/dashboard") }}</section>
+{% endblock %}

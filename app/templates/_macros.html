@@ -1,0 +1,39 @@
+{# One progress ring: how much of a budget has been used. #}
+{% macro ring(r, size=176, stroke=12, mini=False) -%}
+{%- set rad = (size - stroke) / 2 -%}
+{%- set c = size / 2 -%}
+{%- set circ = 2 * 3.14159265 * rad -%}
+{%- set off = circ * (1 - r.pct) -%}
+<svg class="ring{{ ' over' if r.over }}{{ ' mini' if mini }}" width="{{ size }}" height="{{ size }}" viewBox="0 0 {{ size }} {{ size }}"
+     role="img" aria-label="{{ r.label }}: {{ r.spent|usd0 }} of {{ r.budget|usd0 }}{{ ', over budget' if r.over }}">
+  <circle class="track" cx="{{ c }}" cy="{{ c }}" r="{{ rad }}" stroke-width="{{ stroke }}" fill="none"/>
+  {% if r.pct > 0 -%}
+  <circle class="fill" cx="{{ c }}" cy="{{ c }}" r="{{ rad }}" stroke-width="{{ stroke }}" fill="none" stroke-linecap="round"
+          stroke-dasharray="{{ circ }}" stroke-dashoffset="{{ off }}" transform="rotate(-90 {{ c }} {{ c }})"
+          style="--circ: {{ circ }}; --off: {{ off }}"/>
+  {%- endif %}
+  {% if mini -%}
+  <text class="v" x="{{ c }}" y="{{ c + 5 }}" text-anchor="middle">{{ r.spent|usd0 }}</text>
+  {%- else -%}
+  <text class="v" x="{{ c }}" y="{{ c + 2 }}" text-anchor="middle">{{ r.spent|usd0 }}</text>
+  <text class="s" x="{{ c }}" y="{{ c + 26 }}" text-anchor="middle">of {{ r.budget|usd0 }}</text>
+  {%- endif %}
+</svg>
+{%- endmacro %}
+
+{% macro status(r) -%}
+{% if r.over %}Over by {{ r.over_by|usd2 }}{% else %}{{ r.left|usd2 }} left{% endif %}
+{%- endmacro %}
+
+{% macro import_form(accounts, next) -%}
+<form class="import" method="post" action="/import" enctype="multipart/form-data">
+  <input type="hidden" name="next" value="{{ next }}">
+  <label>Import a bank CSV
+    <select name="account_id" required>
+      {% for a in accounts %}<option value="{{ a.id }}">{{ a.institution }} · {{ a.type }}</option>{% endfor %}
+    </select>
+  </label>
+  <input type="file" name="file" accept=".csv" required aria-label="CSV file">
+  <button class="btn" type="submit">Import</button>
+</form>
+{%- endmacro %}

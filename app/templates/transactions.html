@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_macros.html" import import_form %}
+{% block title %}Transactions · Budget{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <div class="eyebrow">{{ period|capitalize }}</div>
+    <h1>{{ label }}</h1>
+  </div>
+  <div class="controls">
+    <div class="seg">
+      {% for p in ("week", "month", "year") %}
+      <a class="{{ 'on' if period == p }}" href="/transactions?period={{ p }}&account={{ account }}">{{ p|capitalize }}</a>
+      {% endfor %}
+    </div>
+    <div class="step">
+      <a href="/transactions?period={{ period }}&account={{ account }}&d={{ prev }}" aria-label="Previous">‹</a>
+      {% if next %}<a href="/transactions?period={{ period }}&account={{ account }}&d={{ next }}" aria-label="Next">›</a>{% else %}<span class="off">›</span>{% endif %}
+    </div>
+  </div>
+</header>
+
+<form class="filters" method="get" action="/transactions">
+  <input type="hidden" name="period" value="{{ period }}">
+  <label>Account
+    <select name="account" onchange="this.form.submit()">
+      <option value="all">All accounts</option>
+      {% for a in accounts %}<option value="{{ a.id }}" {{ 'selected' if a.id|string == account }}>{{ a.institution }} · {{ a.type }}</option>{% endfor %}
+    </select>
+  </label>
+  <noscript><button class="btn" type="submit">Apply</button></noscript>
+  <div class="tally">
+    <span><b>{{ totals.spent|usd2 }}</b> spent</span>
+    <span><b>{{ totals.income|usd2 }}</b> in</span>
+    <span>{{ totals.n }} transactions</span>
+  </div>
+</form>
+
+{% if period == "year" %}
+<section class="panel">
+  <table>
+    <thead><tr><th>Month</th><th class="num">Spent</th><th class="num">Money in</th></tr></thead>
+    <tbody>
+      {% for m in months %}
+      <tr><td>{{ m.month.strftime("%B") }}</td><td class="num">{{ m.spent|usd2 }}</td><td class="num">{{ m.income|usd2 }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% if by_cat %}
+<h3 class="section">Where it went</h3>
+<section class="panel">
+  <table>
+    <thead><tr><th>Category</th><th class="num">Spent</th></tr></thead>
+    <tbody>{% for c in by_cat %}<tr><td>{{ c.name }}</td><td class="num">{{ c.spent|usd2 }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+{% else %}
+<section class="panel">
+  {% if rows %}
+  <table>
+    <thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th>Account</th><th class="num">Amount</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.posted_on.strftime("%b") }} {{ r.posted_on.day }}</td>
+        <td title="{{ r.description }}">{{ r.merchant }}</td>
+        <td>{% if r.category %}<span class="chip">{{ r.category }}</span>{% else %}<span class="chip none">Needs a category</span>{% endif %}</td>
+        <td class="muted">{{ r.institution }}</td>
+        <td class="num {{ 'in' if r.amount > 0 }}">{{ r.amount|usd2 }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No transactions in this {{ period }}.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="panel pad">{{ import_form(accounts, "/transactions") }}</section>
+{% endblock %}

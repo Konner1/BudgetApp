@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Settings · Budget{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <div class="eyebrow">{{ user.household }}</div>
+    <h1>Settings</h1>
+  </div>
+</header>
+
+<h3 class="section">Budgets</h3>
+<form method="post" action="/settings/budgets" class="panel pad">
+  <div class="fields">
+    {% for b in budgets %}
+    <label>{{ b.name }} <span class="muted">{{ 'per week' if b.period == 'week' else ('due each month' if b.is_bill else 'per month') }}</span>
+      <span class="money"><i>$</i><input name="b_{{ b.id }}" inputmode="decimal" value="{{ '%.0f' % b.amount }}" required></span>
+    </label>
+    {% endfor %}
+  </div>
+  <button class="btn" type="submit">Save budgets</button>
+</form>
+
+<h3 class="section">Household</h3>
+<section class="panel pad">
+  <ul class="members">
+    {% for m in members %}<li>{{ m.email }}{% if m.email == user.email %} <span class="muted">· you</span>{% endif %}</li>{% endfor %}
+  </ul>
+  <form method="post" action="/settings/members" class="inline">
+    <label>Add someone
+      <input type="email" name="email" placeholder="name@example.com" required>
+    </label>
+    <button class="btn" type="submit">Add</button>
+  </form>
+  {% if demo %}<p class="fine">Demo mode: new members can log in with any password.</p>{% endif %}
+</section>
+
+<h3 class="section">Account</h3>
+<section class="panel pad">
+  <form method="post" action="/logout"><button class="btn ghost" type="submit">Log out</button></form>
+</section>
+{% endblock %}

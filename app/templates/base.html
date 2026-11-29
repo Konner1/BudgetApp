@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Budget{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand">Budget</div>
+    <div class="household">{{ user.household }}</div>
+    <nav>
+      <a href="/dashboard" class="{{ 'on' if active == 'dashboard' }}">Dashboard</a>
+      <a href="/transactions" class="{{ 'on' if active == 'transactions' }}">Transactions</a>
+      <a href="/settings" class="{{ 'on' if active == 'settings' }}">Settings</a>
+    </nav>
+    <form class="logout" method="post" action="/logout">
+      <div class="who">{{ user.email }}</div>
+      <button type="submit">Log out</button>
+    </form>
+  </aside>
+  <main>
+    {% if msg %}<div class="note ok" role="status">{{ msg }}</div>{% endif %}
+    {% if error %}<div class="note bad" role="alert">{{ error }}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>
