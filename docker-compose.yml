@@ -20,6 +20,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       SESSION_SECRET: ${SESSION_SECRET}
       DEMO_LOGIN: "1"          # demo mode: any email/password logs in. Set to "0" for real passwords.
+      TZ: ${APP_TIMEZONE:-America/Denver}   # so "this week" and "today" match your clock, not UTC
     ports:
       - "127.0.0.1:8000:8000"   # reachable from this computer only
     depends_on:
