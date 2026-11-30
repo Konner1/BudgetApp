@@ -12,6 +12,8 @@ from collections import Counter
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
+import ai
+
 DATE_FORMATS = ("%m/%d/%Y", "%Y-%m-%d", "%m/%d/%y")
 DATE_HEADERS = ("transaction date", "posting date", "posted date", "date")
 
@@ -131,31 +133,44 @@ def import_csv(conn, household_id, account_id, text):
         r["name"]: r["id"]
         for r in conn.execute("SELECT id, name FROM categories WHERE household_id = %s", (household_id,))
     }
+
+    # 1. Work out every store in the file. Known stores keep their category.
+    #    New stores: keyword rules first, then ask the AI once for whatever is left.
+    names = {}
+    for row in rows:
+        names.setdefault(normalize_merchant(row["description"]), row["description"])
+    merchants = {
+        r["name_norm"]: r for r in conn.execute(
+            "SELECT id, name_norm, category_id FROM merchants WHERE household_id = %s AND name_norm = ANY(%s)",
+            (household_id, list(names)))
+    }
+    new = {n: d for n, d in names.items() if n not in merchants}
+    guessed = {n: guess_category(d) for n, d in new.items()}
+    ai_answers = ai.categorize_merchants({n: new[n] for n in new if not guessed[n]}, list(categories))
+    ai_count = 0
+    for n, desc in new.items():
+        category, source = guessed[n], "rule"
+        if not category and ai_answers.get(n):
+            category, source = ai_answers[n], "ai"
+            ai_count += 1
+        merchants[n] = conn.execute(
+            "INSERT INTO merchants (household_id, name_norm, category_id, source) VALUES (%s, %s, %s, %s) "
+            "RETURNING id, name_norm, category_id",
+            (household_id, n, categories.get(category), source),
+        ).fetchone()
+
+    # 2. Save the transactions. Each one takes its store's category.
     seen = Counter()
-    new = 0
+    new_rows = 0
     for row in rows:
         base = (row["date"], row["amount"], row["description"])
         seen[base] += 1
-        name_norm = normalize_merchant(row["description"])
-
-        merchant = conn.execute(
-            "SELECT id, category_id FROM merchants WHERE household_id = %s AND name_norm = %s",
-            (household_id, name_norm),
-        ).fetchone()
-        if not merchant:
-            guessed = categories.get(guess_category(row["description"]))
-            merchant = conn.execute(
-                "INSERT INTO merchants (household_id, name_norm, category_id) VALUES (%s, %s, %s) "
-                "RETURNING id, category_id",
-                (household_id, name_norm, guessed),
-            ).fetchone()
-
-        inserted = conn.execute(
+        merchant = merchants[normalize_merchant(row["description"])]
+        new_rows += conn.execute(
             "INSERT INTO transactions (account_id, merchant_id, category_id, posted_on, amount, description, dedupe_hash) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (account_id, dedupe_hash) DO NOTHING",
             (account_id, merchant["id"], merchant["category_id"], row["date"], row["amount"],
              row["description"], dedupe_hash(row, seen[base])),
         ).rowcount
-        new += inserted
     conn.commit()
-    return {"rows": len(rows), "new": new, "duplicates": len(rows) - new}
+    return {"rows": len(rows), "new": new_rows, "duplicates": len(rows) - new_rows, "ai": ai_count}

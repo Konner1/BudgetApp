@@ -24,6 +24,9 @@ Open http://localhost:8000. It is only reachable from your own computer.
 2. Log in, show the weekly rings, then the Month view.
 3. Import `samples/chase_live_demo.csv` into the **Chase** account. Its rows are dated Nov 30, 2026. For another date run `python3 scripts/make_demo_csv.py MM/DD/YYYY`.
 4. The rings move: Eating out goes over budget, Gas grows, and Utilities flips from "Partly paid" to "Paid".
+5. Optional, shows the AI: import `samples/chase_ai_demo.csv` (also into **Chase**). These stores aren't in the keyword rules, so the AI sorts three of them (they get an **AI** tag). One is left as "Needs a category". Pick a category from its dropdown on the Transactions tab and the app remembers it.
+
+AI categorizing needs `OPENAI_API_KEY` in `.env` and an internet connection. Without either, imports still work and unknown stores just wait for you to categorize them. Only the bank's description text for a *new* store is sent (long numbers removed), never amounts, dates or account names.
 
 ## Privacy
 - This repo contains no real financial data. Demo data is synthetic (`samples/` and the seed script).

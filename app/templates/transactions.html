@@ -66,7 +66,18 @@
       <tr>
         <td>{{ r.posted_on.strftime("%b") }} {{ r.posted_on.day }}</td>
         <td title="{{ r.description }}">{{ r.merchant }}</td>
-        <td>{% if r.category %}<span class="chip">{{ r.category }}</span>{% else %}<span class="chip none">Needs a category</span>{% endif %}</td>
+        <td>
+          {% if r.merchant_id %}
+          <form class="catform" method="post" action="/merchants/{{ r.merchant_id }}/category">
+            <input type="hidden" name="next" value="{{ return_to }}">
+            <select name="category_id" class="catsel{{ ' none' if not r.category_id }}" aria-label="Category for {{ r.merchant }}" onchange="this.form.submit()">
+              {% if not r.category_id %}<option value="" selected>Needs a category</option>{% endif %}
+              {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if c.id == r.category_id }}>{{ c.name }}</option>{% endfor %}
+            </select>
+            {% if r.source == 'ai' %}<span class="ai" title="Suggested by AI. Change it if it's wrong.">AI</span>{% endif %}
+          </form>
+          {% else %}<span class="muted">–</span>{% endif %}
+        </td>
         <td class="muted">{{ r.institution }}</td>
         <td class="num {{ 'in' if r.amount > 0 }}">{{ r.amount|usd2 }}</td>
       </tr>

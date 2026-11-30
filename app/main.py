@@ -90,7 +90,8 @@ def page(request, template, user, active, **ctx):
 
 def flash(path, **params):
     qs = "&".join(f"{k}={quote(str(v))}" for k, v in params.items() if v)
-    return RedirectResponse(f"{path}?{qs}" if qs else path, status_code=303)
+    sep = "&" if "?" in path else "?"
+    return RedirectResponse(f"{path}{sep}{qs}" if qs else path, status_code=303)
 
 
 # ---------- login ----------
@@ -247,9 +248,13 @@ def transactions(request: Request, user=Depends(current_user), account: str = "a
                 " AND COALESCE(c.name,'') NOT IN ('Income','Transfer') GROUP BY 1 ORDER BY 2 DESC", args).fetchall()
         else:
             rows = conn.execute(
-                "SELECT t.posted_on, t.amount, t.description, a.institution, m.name_norm AS merchant, c.name AS category "
+                "SELECT t.posted_on, t.amount, t.description, a.institution, m.id AS merchant_id, m.name_norm AS merchant, "
+                "m.source, t.category_id, c.name AS category "
                 + base + " ORDER BY t.posted_on DESC, t.description LIMIT 500", args).fetchall()
+        category_list = conn.execute("SELECT id, name FROM categories WHERE household_id = %s ORDER BY name", (hid,)).fetchall()
     return page(request, "transactions.html", user, "transactions",
+                categories=category_list,
+                return_to=f"/transactions?period={period}&account={acct_id or 'all'}&d={start.isoformat()}",
                 accounts=accounts, account=acct_id or "all", period=period, label=label,
                 prev=prev.isoformat(), next=nxt.isoformat() if nxt <= today or period == "year" and nxt.year <= today.year else None,
                 rows=rows, months=months, by_cat=by_cat, totals=totals, msg=msg, error=error)
@@ -265,7 +270,33 @@ async def import_file(user=Depends(current_user), account_id: str = Form(...), n
             r = importer.import_csv(conn, user["household_id"], account_id, text)
     except (ValueError, psycopg.Error) as e:
         return flash(next, error=str(e) if isinstance(e, ValueError) else "That didn't look like a bank CSV.")
-    return flash(next, msg=f"Imported {file.filename}: {r['new']} new, {r['duplicates']} already imported.")
+    msg = f"Imported {file.filename}: {r['new']} new, {r['duplicates']} already imported."
+    if r["ai"]:
+        msg += f" AI sorted {r['ai']} new store{'s' if r['ai'] != 1 else ''}."
+    return flash(next, msg=msg)
+
+
+@app.post("/merchants/{merchant_id}/category")
+def set_merchant_category(merchant_id: str, user=Depends(current_user), category_id: str = Form(""),
+                          next: str = Form("/transactions")):
+    """Fix a store's category. Every transaction from that store follows, and so will future imports."""
+    next = next if next.startswith("/transactions") else "/transactions"
+    try:
+        with db.connect() as conn:
+            merchant = conn.execute("SELECT id, name_norm FROM merchants WHERE id = %s AND household_id = %s",
+                                    (merchant_id, user["household_id"])).fetchone()
+            category = conn.execute("SELECT id, name FROM categories WHERE id = %s AND household_id = %s",
+                                    (category_id, user["household_id"])).fetchone() if category_id else None
+            if not merchant or (category_id and not category):
+                return flash(next, error="Couldn't find that store or category.")
+            cat_id = category["id"] if category else None
+            conn.execute("UPDATE merchants SET category_id = %s, source = 'manual' WHERE id = %s", (cat_id, merchant["id"]))
+            n = conn.execute("UPDATE transactions SET category_id = %s WHERE merchant_id = %s", (cat_id, merchant["id"])).rowcount
+            conn.commit()
+    except psycopg.Error:
+        return flash(next, error="Couldn't save that change.")
+    what = category["name"] if category else "no category"
+    return flash(next, msg=f"{merchant['name_norm']} is now {what} ({n} transaction{'s' if n != 1 else ''}). Future imports will follow it.")
 
 
 # ---------- settings ----------

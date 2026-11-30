@@ -28,7 +28,7 @@
 
 <p class="summary">
   <b>{{ total|usd2 }}</b> spent this week across everything.
-  {% if loose %}<span class="dot"></span>{{ loose }} transaction{{ 's' if loose != 1 }} still need{{ '' if loose != 1 else 's' }} a category.{% endif %}
+  {% if loose %}<span class="dot"></span><a href="/transactions?period=week">{{ loose }} transaction{{ 's' if loose != 1 }} still need{{ '' if loose != 1 else 's' }} a category.</a>{% endif %}
 </p>
 
 <section class="panel pad">{{ import_form(accounts, "/dashboard") }}</section>

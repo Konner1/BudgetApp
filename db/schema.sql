@@ -34,6 +34,7 @@ CREATE TABLE merchants (
     household_id uuid NOT NULL REFERENCES households(id) ON DELETE CASCADE,
     name_norm    text NOT NULL,
     category_id  uuid REFERENCES categories(id) ON DELETE SET NULL,
+    source       text NOT NULL DEFAULT 'rule' CHECK (source IN ('rule', 'ai', 'manual')),  -- who chose the category
     UNIQUE (household_id, name_norm)
 );
 

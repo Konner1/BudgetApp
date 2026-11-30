@@ -112,6 +112,12 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
 td.in { font-weight: 600; }
 .chip { display: inline-block; font-size: 12.5px; padding: 2px 10px; border-radius: 999px; background: var(--track); }
 .chip.none { background: transparent; border: 1px dashed var(--taupe); }
+.catform { display: flex; align-items: center; gap: 8px; margin: 0; }
+.catsel { font-size: 12.5px; padding: 3px 8px; border-radius: 999px; background: var(--track); border: 1px solid transparent; cursor: pointer; max-width: 150px; }
+.catsel:hover { border-color: var(--taupe); }
+.catsel.none { background: transparent; border: 1px dashed var(--taupe); }
+.ai { font-size: 11px; font-weight: 700; letter-spacing: .06em; padding: 1px 7px; border-radius: 999px; background: var(--taupe); color: var(--cream); }
+.summary a { color: var(--ink); text-underline-offset: 3px; }
 
 /* ---------- forms ---------- */
 label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; }
