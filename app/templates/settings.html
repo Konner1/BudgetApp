@@ -34,6 +34,34 @@
   {% if demo %}<p class="fine">Demo mode: new members can log in with any password.</p>{% endif %}
 </section>
 
+<h3 class="section">Connected banks</h3>
+<section class="panel pad">
+  {% if not plaid_ready %}
+  <p class="muted">Not set up yet. Add <code>PLAID_CLIENT_ID</code>, <code>PLAID_SECRET</code> and <code>PLAID_TOKEN_KEY</code> to <code>.env</code>, then restart. CSV import keeps working in the meantime.</p>
+  {% else %}
+  {% if banks %}
+  <ul class="members">
+    {% for b in banks %}
+    <li class="bank">
+      <span><b>{{ b.institution }}</b>
+        <span class="muted">· {% if b.last_synced_at %}synced {{ b.last_synced_at.strftime('%b %-d, %-I:%M %p') }}{% else %}not synced yet{% endif %}</span>
+        {% if b.last_error %}<br><span class="warn">{{ b.last_error }}</span>{% endif %}</span>
+      <form method="post" action="/plaid/items/{{ b.id }}/disconnect" onsubmit="return confirm('Disconnect {{ b.institution }}? Past transactions are kept.')"><button class="btn ghost" type="submit">Disconnect</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  <div class="import">
+    <button class="btn" id="plaid-connect" type="button">Connect a bank</button>
+    {% if banks %}<form method="post" action="/plaid/sync"><button class="btn ghost" type="submit">Sync now</button></form>{% endif %}
+  </div>
+  <p class="fine" id="plaid-status" role="status"></p>
+  <p class="fine">You sign in to your bank inside Plaid's own window. This app never sees your bank password, and it keeps only an encrypted access token. New transactions are pulled in automatically every few hours.{% if plaid_env == 'sandbox' %} Sandbox mode: pick any bank and use <b>user_good</b> / <b>pass_good</b>. The data is fake.{% endif %}</p>
+  <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+  <script src="/static/plaid.js"></script>
+  {% endif %}
+</section>
+
 <h3 class="section">Account</h3>
 <section class="panel pad">
   <form method="post" action="/logout"><button class="btn ghost" type="submit">Log out</button></form>

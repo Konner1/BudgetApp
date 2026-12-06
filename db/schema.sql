@@ -17,8 +17,24 @@ CREATE TABLE accounts (
     id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     household_id uuid NOT NULL REFERENCES households(id) ON DELETE CASCADE,
     institution  text NOT NULL,          -- Wells Fargo, Chase, Capital One
-    type         text NOT NULL           -- checking, credit card
+    type         text NOT NULL,          -- checking, credit card
+    plaid_item_id    uuid,               -- set when the account came from a Plaid connection
+    plaid_account_id text UNIQUE
 );
+
+-- A bank connected through Plaid. The access token is stored ENCRYPTED (see app/plaid.py).
+-- cursor = how far we have synced, so each sync only asks for what's new.
+CREATE TABLE plaid_items (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    household_id     uuid NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+    plaid_item_id    text NOT NULL UNIQUE,
+    access_token_enc text NOT NULL,
+    institution      text NOT NULL,
+    cursor           text,
+    last_synced_at   timestamptz,
+    last_error       text
+);
+ALTER TABLE accounts ADD FOREIGN KEY (plaid_item_id) REFERENCES plaid_items(id) ON DELETE SET NULL;
 
 CREATE TABLE categories (
     id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),

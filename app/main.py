@@ -1,3 +1,4 @@
+import asyncio
 import os
 import uuid
 from contextlib import asynccontextmanager
@@ -9,13 +10,14 @@ import psycopg
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
 import db
 import importer
+import plaid
 import queries as q
 import seed
 
@@ -49,8 +51,21 @@ templates.env.globals["short_range"] = short_range
 @asynccontextmanager
 async def lifespan(app):
     with db.connect() as conn:
+        db.migrate(conn)
         seed.ensure_seeded(conn)
+    task = asyncio.create_task(_auto_sync()) if plaid.available() else None
     yield
+    if task:
+        task.cancel()
+
+
+async def _auto_sync():
+    """Keep connected banks up to date: shortly after start, then every PLAID_SYNC_HOURS (default 6)."""
+    hours = max(float(os.environ.get("PLAID_SYNC_HOURS", "6")), 0.25)
+    await asyncio.sleep(20)
+    while True:
+        await asyncio.to_thread(plaid.sync_all, db.connect)
+        await asyncio.sleep(hours * 3600)
 
 
 app = FastAPI(lifespan=lifespan)
@@ -307,8 +322,11 @@ def settings(request: Request, user=Depends(current_user), msg: str | None = Non
         budgets = q.budgets_for(conn, user["household_id"])
         members = conn.execute("SELECT email FROM users WHERE household_id = %s ORDER BY email",
                                (user["household_id"],)).fetchall()
+        banks = conn.execute(
+            "SELECT id, institution, last_synced_at, last_error FROM plaid_items WHERE household_id = %s "
+            "ORDER BY institution", (user["household_id"],)).fetchall()
     return page(request, "settings.html", user, "settings", budgets=budgets, members=members, msg=msg, error=error,
-                demo=DEMO_LOGIN)
+                demo=DEMO_LOGIN, banks=banks, plaid_ready=plaid.available(), plaid_env=plaid.env())
 
 
 @app.post("/settings/budgets")
@@ -341,3 +359,63 @@ def add_member(user=Depends(current_user), email: str = Form(...)):
     except psycopg.errors.UniqueViolation:
         return flash("/settings", error="That email already has an account.")
     return flash("/settings", msg=f"Added {email} to your household.")
+
+
+# ---------- Plaid: connect a bank and keep it synced ----------
+
+@app.post("/plaid/link-token")
+def plaid_link_token(user=Depends(current_user)):
+    """A short-lived token that lets this browser open Plaid's bank-login popup."""
+    try:
+        return {"link_token": plaid.create_link_token(user["id"])}
+    except plaid.PlaidError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@app.post("/plaid/exchange")
+async def plaid_exchange(request: Request, user=Depends(current_user)):
+    """Plaid Link finished. Trade its one-time token for a stored (encrypted) connection, then pull transactions."""
+    body = await request.json()
+    public_token = str(body.get("public_token", ""))
+    if not public_token:
+        return JSONResponse({"error": "Missing token."}, status_code=400)
+    try:
+        access_token, plaid_item_id = plaid.exchange_public_token(public_token)
+        with db.connect() as conn:
+            item_id = plaid.save_new_item(conn, user["household_id"], access_token, plaid_item_id,
+                                          plaid.clean_institution(str(body.get("institution", ""))))
+            if not item_id:
+                return JSONResponse({"error": "That bank is already connected to another household."}, status_code=400)
+            try:
+                r = plaid.sync_item(conn, item_id)
+            except plaid.PlaidError:
+                r = None   # a brand-new link can take a minute; the background sync will pick it up
+    except plaid.PlaidError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+    msg = "Bank connected." + (f" Pulled in {r['new']} transactions." if r else " Transactions will appear shortly.")
+    if r and r["ai"]:
+        msg += f" AI sorted {r['ai']} new store{'s' if r['ai'] != 1 else ''}."
+    return {"ok": True, "message": msg}
+
+
+@app.post("/plaid/sync")
+def plaid_sync(user=Depends(current_user)):
+    try:
+        with db.connect() as conn:
+            totals, problems = plaid.sync_household(conn, user["household_id"])
+    except psycopg.Error:
+        return flash("/settings", error="Couldn't sync right now.")
+    if problems:
+        return flash("/settings", error=problems[0])
+    return flash("/settings", msg=f"Synced: {totals['new']} new transaction{'s' if totals['new'] != 1 else ''}.")
+
+
+@app.post("/plaid/items/{item_id}/disconnect")
+def plaid_disconnect(item_id: str, user=Depends(current_user)):
+    try:
+        with db.connect() as conn:
+            ok = plaid.disconnect(conn, user["household_id"], item_id)
+    except psycopg.Error:
+        ok = False
+    return flash("/settings", msg="Bank disconnected. Your past transactions were kept.") if ok else \
+        flash("/settings", error="Couldn't find that bank.")

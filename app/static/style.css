@@ -142,6 +142,9 @@ input[type=file]::file-selector-button { font: inherit; font-size: 13px; font-we
 .money input { padding-left: 24px; width: 100%; }
 .members { list-style: none; margin: 0 0 20px; padding: 0; }
 .members li { padding: 9px 0; border-bottom: 1px solid var(--line); }
+li.bank { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+li.bank form { margin: 0; }
+code { font-size: 12.5px; background: var(--track); padding: 1px 6px; border-radius: 4px; }
 form.inline { display: flex; gap: 12px; align-items: flex-end; }
 form.inline input { min-width: 260px; }
 

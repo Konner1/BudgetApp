@@ -1,6 +1,7 @@
 services:
   db:
     image: pgvector/pgvector:pg16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -16,6 +17,7 @@ services:
 
   app:
     build: ./app
+    restart: unless-stopped   # comes back after a reboot, so syncing keeps running
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       SESSION_SECRET: ${SESSION_SECRET}
@@ -23,6 +25,11 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}      # optional: lets AI sort stores the keyword rules do not know
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
       TZ: ${APP_TIMEZONE:-America/Denver}   # so "this week" and "today" match your clock, not UTC
+      PLAID_CLIENT_ID: ${PLAID_CLIENT_ID:-}  # optional: connect banks through Plaid (see README)
+      PLAID_SECRET: ${PLAID_SECRET:-}
+      PLAID_ENV: ${PLAID_ENV:-sandbox}       # sandbox = fake banks. production = real banks.
+      PLAID_TOKEN_KEY: ${PLAID_TOKEN_KEY:-}  # encrypts saved bank tokens
+      PLAID_SYNC_HOURS: ${PLAID_SYNC_HOURS:-6}
     ports:
       - "127.0.0.1:8000:8000"   # reachable from this computer only
     depends_on:

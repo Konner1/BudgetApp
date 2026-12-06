@@ -120,25 +120,19 @@ def dedupe_hash(row, occurrence):
     return hashlib.sha1(key.encode()).hexdigest()
 
 
-def import_csv(conn, household_id, account_id, text):
-    """Save new transactions. Returns counts for the on-screen message."""
-    account = conn.execute(
-        "SELECT id FROM accounts WHERE id = %s AND household_id = %s", (account_id, household_id)
-    ).fetchone()
-    if not account:
-        raise ValueError("That account doesn't belong to this household.")
+def resolve_merchants(conn, household_id, descriptions):
+    """Find or create a merchant row for every bank description.
 
-    rows = parse_csv(text)
+    Known stores keep their category. New stores: keyword rules first, then ask the AI
+    once for whatever is left. Returns ({name_norm: merchant row}, number sorted by AI).
+    Shared by the CSV importer and the Plaid sync, so both categorize the same way."""
     categories = {
         r["name"]: r["id"]
         for r in conn.execute("SELECT id, name FROM categories WHERE household_id = %s", (household_id,))
     }
-
-    # 1. Work out every store in the file. Known stores keep their category.
-    #    New stores: keyword rules first, then ask the AI once for whatever is left.
     names = {}
-    for row in rows:
-        names.setdefault(normalize_merchant(row["description"]), row["description"])
+    for description in descriptions:
+        names.setdefault(normalize_merchant(description), description)
     merchants = {
         r["name_norm"]: r for r in conn.execute(
             "SELECT id, name_norm, category_id FROM merchants WHERE household_id = %s AND name_norm = ANY(%s)",
@@ -148,7 +142,7 @@ def import_csv(conn, household_id, account_id, text):
     guessed = {n: guess_category(d) for n, d in new.items()}
     ai_answers = ai.categorize_merchants({n: new[n] for n in new if not guessed[n]}, list(categories))
     ai_count = 0
-    for n, desc in new.items():
+    for n in new:
         category, source = guessed[n], "rule"
         if not category and ai_answers.get(n):
             category, source = ai_answers[n], "ai"
@@ -158,8 +152,21 @@ def import_csv(conn, household_id, account_id, text):
             "RETURNING id, name_norm, category_id",
             (household_id, n, categories.get(category), source),
         ).fetchone()
+    return merchants, ai_count
 
-    # 2. Save the transactions. Each one takes its store's category.
+
+def import_csv(conn, household_id, account_id, text):
+    """Save new transactions. Returns counts for the on-screen message."""
+    account = conn.execute(
+        "SELECT id FROM accounts WHERE id = %s AND household_id = %s", (account_id, household_id)
+    ).fetchone()
+    if not account:
+        raise ValueError("That account doesn't belong to this household.")
+
+    rows = parse_csv(text)
+    merchants, ai_count = resolve_merchants(conn, household_id, [r["description"] for r in rows])
+
+    # Save the transactions. Each one takes its store's category.
     seen = Counter()
     new_rows = 0
     for row in rows:
