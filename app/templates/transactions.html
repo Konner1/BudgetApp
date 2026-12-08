@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "_macros.html" import import_form %}
 {% block title %}Transactions · Budget{% endblock %}
 {% block content %}
 <header class="page-head">
@@ -90,5 +89,4 @@
 </section>
 {% endif %}
 
-<section class="panel pad">{{ import_form(accounts, "/transactions") }}</section>
 {% endblock %}

@@ -24,16 +24,3 @@
 {% macro status(r) -%}
 {% if r.over %}Over by {{ r.over_by|usd2 }}{% else %}{{ r.left|usd2 }} left{% endif %}
 {%- endmacro %}
-
-{% macro import_form(accounts, next) -%}
-<form class="import" method="post" action="/import" enctype="multipart/form-data">
-  <input type="hidden" name="next" value="{{ next }}">
-  <label>Import a bank CSV
-    <select name="account_id" required>
-      {% for a in accounts %}<option value="{{ a.id }}">{{ a.institution }} · {{ a.type }}</option>{% endfor %}
-    </select>
-  </label>
-  <input type="file" name="file" accept=".csv" required aria-label="CSV file">
-  <button class="btn" type="submit">Import</button>
-</form>
-{%- endmacro %}

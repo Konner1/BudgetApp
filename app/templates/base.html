@@ -10,16 +10,11 @@
 <div class="shell">
   <aside class="side">
     <div class="brand">Budget</div>
-    <div class="household">{{ user.household }}</div>
     <nav>
       <a href="/dashboard" class="{{ 'on' if active == 'dashboard' }}">Dashboard</a>
       <a href="/transactions" class="{{ 'on' if active == 'transactions' }}">Transactions</a>
       <a href="/settings" class="{{ 'on' if active == 'settings' }}">Settings</a>
     </nav>
-    <form class="logout" method="post" action="/logout">
-      <div class="who">{{ user.email }}</div>
-      <button type="submit">Log out</button>
-    </form>
   </aside>
   <main>
     {% if msg %}<div class="note ok" role="status">{{ msg }}</div>{% endif %}

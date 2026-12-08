@@ -1,16 +1,19 @@
-"""Fake demo data: two households with accounts, categories, budgets and ~3 months
-of transactions. All made up. No real financial data is ever involved.
+"""Fake starter data: one household with accounts, categories, budgets and ~3 months of
+transactions. All made up. No real financial data is ever involved.
 Runs automatically on startup if the database is empty.
 
-Transactions are generated up to YESTERDAY, so the current week starts empty and
-importing a CSV visibly moves the dashboard."""
+Transactions are generated up to YESTERDAY, so the current week starts empty."""
 import calendar
+import hashlib
 import random
 from datetime import date, timedelta
 
-from argon2 import PasswordHasher
+from categorize import normalize_merchant
 
-from importer import dedupe_hash, normalize_merchant
+
+def dedupe_hash(row, occurrence):
+    key = f"{row['date']}|{row['amount']}|{row['description']}|{occurrence}"
+    return hashlib.sha1(key.encode()).hexdigest()
 
 CATEGORIES = ["Eating out", "Groceries", "Fun money", "Gas", "Utilities", "Rent", "Income", "Transfer"]
 
@@ -57,7 +60,6 @@ def ensure_seeded(conn):
     if conn.execute("SELECT count(*) AS n FROM households").fetchone()["n"]:
         return
     rng = random.Random(452)
-    pw = PasswordHasher().hash("demo1234")
     today = date.today()
     end = today - timedelta(days=1)
     this_month = today.replace(day=1)
@@ -65,11 +67,8 @@ def ensure_seeded(conn):
     first_day = months[0]
     span = (end - first_day).days
 
-    for label, emails in (("Demo Household A", ["demo-a1@example.com", "demo-a2@example.com"]),
-                          ("Demo Household B", ["demo-b1@example.com"])):
+    for label in ("My Budget",):
         hid = conn.execute("INSERT INTO households (name) VALUES (%s) RETURNING id", (label,)).fetchone()["id"]
-        for email in emails:
-            conn.execute("INSERT INTO users (household_id, email, password_hash) VALUES (%s, %s, %s)", (hid, email, pw))
 
         accounts = {}
         for inst, typ in (("Wells Fargo", "checking"), ("Chase", "credit card"), ("Capital One", "credit card")):

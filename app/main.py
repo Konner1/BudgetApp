@@ -4,25 +4,20 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from decimal import Decimal
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import psycopg
-from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
-from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi import Depends, FastAPI, Form, Request
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from starlette.middleware.sessions import SessionMiddleware
 
 import db
-import importer
 import plaid
 import queries as q
 import seed
 
-hasher = PasswordHasher()
-DEMO_LOGIN = os.environ.get("DEMO_LOGIN", "0") == "1"   # demo mode: any login works
+LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 
 
 def usd0(v):
@@ -69,34 +64,31 @@ async def _auto_sync():
 
 
 app = FastAPI(lifespan=lifespan)
-app.add_middleware(SessionMiddleware, secret_key=os.environ["SESSION_SECRET"],
-                   same_site="lax", max_age=60 * 60 * 24 * 14)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 
-class NotLoggedIn(Exception):
-    pass
+@app.middleware("http")
+async def local_only(request: Request, call_next):
+    """There is no login: this app is for one person on one computer. These checks keep it that way
+    even if the port were reachable some other way, and stop other websites from poking it."""
+    if (request.headers.get("host") or "").split(":")[0] not in LOCAL_HOSTS:
+        return PlainTextResponse("Not allowed", status_code=403)          # blocks DNS-rebinding tricks
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        origin = request.headers.get("origin") or request.headers.get("referer")
+        if origin and urlparse(origin).hostname not in LOCAL_HOSTS:       # blocks other sites posting to us
+            return PlainTextResponse("Not allowed", status_code=403)
+    return await call_next(request)
 
 
-@app.exception_handler(NotLoggedIn)
-async def _not_logged_in(request, exc):
-    return RedirectResponse("/login", status_code=303)
-
-
-def current_user(request: Request):
-    uid = request.session.get("uid")
-    if uid:
-        try:
-            with db.connect() as conn:
-                user = conn.execute(
-                    "SELECT u.id, u.email, u.household_id, h.name AS household "
-                    "FROM users u JOIN households h ON h.id = u.household_id WHERE u.id = %s", (uid,)
-                ).fetchone()
-        except psycopg.Error:
-            user = None
-        if user:
-            return user
-    raise NotLoggedIn()
+def current_user():
+    """The one household this app tracks (no accounts or logins). Prefers the one with a connected bank."""
+    with db.connect() as conn:
+        row = conn.execute(
+            "SELECT h.id AS household_id, h.name AS household FROM households h "
+            "ORDER BY EXISTS (SELECT 1 FROM plaid_items i WHERE i.household_id = h.id) DESC, h.name LIMIT 1").fetchone()
+    if not row:
+        raise RuntimeError("No household yet.")
+    return row
 
 
 def page(request, template, user, active, **ctx):
@@ -109,40 +101,9 @@ def flash(path, **params):
     return RedirectResponse(f"{path}{sep}{qs}" if qs else path, status_code=303)
 
 
-# ---------- login ----------
-
 @app.get("/health")
 def health():
     return {"ok": True}
-
-
-@app.get("/login")
-def login_page(request: Request, error: str | None = None):
-    return templates.TemplateResponse(request, "login.html", {"error": error, "demo": DEMO_LOGIN})
-
-
-@app.post("/login")
-def login(request: Request, email: str = Form(""), password: str = Form("")):
-    email = email.strip().lower()
-    with db.connect() as conn:
-        user = conn.execute("SELECT id, password_hash FROM users WHERE lower(email) = %s", (email,)).fetchone()
-        if DEMO_LOGIN and not user:       # demo mode: anyone gets in as the first demo user
-            user = conn.execute("SELECT id, password_hash FROM users ORDER BY email LIMIT 1").fetchone()
-    if user and not DEMO_LOGIN:
-        try:
-            hasher.verify(user["password_hash"], password)
-        except VerifyMismatchError:
-            user = None
-    if not user:
-        return flash("/login", error="Email or password is incorrect.")
-    request.session["uid"] = str(user["id"])
-    return RedirectResponse("/dashboard", status_code=303)
-
-
-@app.post("/logout")
-def logout(request: Request):
-    request.session.clear()
-    return RedirectResponse("/login", status_code=303)
 
 
 @app.get("/")
@@ -163,13 +124,11 @@ def dashboard_week(request: Request, user=Depends(current_user), d: str | None =
         spent = q.spent_by_category(conn, hid, start, end)
         total = q.total_spent(conn, hid, start, end)
         loose = q.uncategorized_count(conn, hid, start, end)
-        accounts = conn.execute("SELECT id, institution, type FROM accounts WHERE household_id = %s ORDER BY institution",
-                                (hid,)).fetchall()
     rings = [q.ring(b["name"], spent.get(b["id"], {}).get("spent", 0), b["amount"])
              for b in budgets if b["period"] == "week" and not b["is_bill"]]
     this_week = q.week_start(today)
     return page(request, "dashboard_week.html", user, "dashboard",
-                rings=rings, total=total, loose=loose, accounts=accounts, msg=msg, error=error,
+                rings=rings, total=total, loose=loose, msg=msg, error=error,
                 title="This week" if start == this_week else "Week of " + f"{start:%b} {start.day}",
                 range_label=short_range(start, end),
                 prev=(start - timedelta(days=7)).isoformat(),
@@ -248,19 +207,19 @@ def transactions(request: Request, user=Depends(current_user), account: str = "a
                   LEFT JOIN categories c ON c.id = t.category_id LEFT JOIN merchants m ON m.id = t.merchant_id
                   WHERE """ + where
         totals = conn.execute(
-            "SELECT COALESCE(SUM(-t.amount) FILTER (WHERE COALESCE(c.name,'') NOT IN ('Income','Transfer')), 0) AS spent, "
+            "SELECT COALESCE(SUM(-t.amount) FILTER (WHERE COALESCE(c.name,'') NOT IN ('Income','Transfer') AND (t.category_id IS NOT NULL OR t.amount < 0)), 0) AS spent, "
             "COALESCE(SUM(t.amount) FILTER (WHERE c.name = 'Income'), 0) AS income, count(*) AS n " + base, args).fetchone()
         rows = months = by_cat = None
         if period == "year":
             found = {r["month"]: r for r in conn.execute(
                 "SELECT date_trunc('month', t.posted_on)::date AS month, "
-                "COALESCE(SUM(-t.amount) FILTER (WHERE COALESCE(c.name,'') NOT IN ('Income','Transfer')), 0) AS spent, "
+                "COALESCE(SUM(-t.amount) FILTER (WHERE COALESCE(c.name,'') NOT IN ('Income','Transfer') AND (t.category_id IS NOT NULL OR t.amount < 0)), 0) AS spent, "
                 "COALESCE(SUM(t.amount) FILTER (WHERE c.name = 'Income'), 0) AS income " + base + " GROUP BY 1", args)}
             months = [{"month": date(start.year, i, 1), **{k: found.get(date(start.year, i, 1), {}).get(k, 0) for k in ("spent", "income")}}
                       for i in range(1, 13)]
             by_cat = conn.execute(
                 "SELECT COALESCE(c.name, 'Uncategorized') AS name, SUM(-t.amount) AS spent " + base +
-                " AND COALESCE(c.name,'') NOT IN ('Income','Transfer') GROUP BY 1 ORDER BY 2 DESC", args).fetchall()
+                " AND COALESCE(c.name,'') NOT IN ('Income','Transfer') AND (t.category_id IS NOT NULL OR t.amount < 0) GROUP BY 1 ORDER BY 2 DESC", args).fetchall()
         else:
             rows = conn.execute(
                 "SELECT t.posted_on, t.amount, t.description, a.institution, m.id AS merchant_id, m.name_norm AS merchant, "
@@ -273,22 +232,6 @@ def transactions(request: Request, user=Depends(current_user), account: str = "a
                 accounts=accounts, account=acct_id or "all", period=period, label=label,
                 prev=prev.isoformat(), next=nxt.isoformat() if nxt <= today or period == "year" and nxt.year <= today.year else None,
                 rows=rows, months=months, by_cat=by_cat, totals=totals, msg=msg, error=error)
-
-
-@app.post("/import")
-async def import_file(user=Depends(current_user), account_id: str = Form(...), next: str = Form("/transactions"),
-                      file: UploadFile = File(...)):
-    next = next if next in ("/transactions", "/dashboard") else "/transactions"
-    text = (await file.read()).decode("utf-8-sig", errors="replace")
-    try:
-        with db.connect() as conn:
-            r = importer.import_csv(conn, user["household_id"], account_id, text)
-    except (ValueError, psycopg.Error) as e:
-        return flash(next, error=str(e) if isinstance(e, ValueError) else "That didn't look like a bank CSV.")
-    msg = f"Imported {file.filename}: {r['new']} new, {r['duplicates']} already imported."
-    if r["ai"]:
-        msg += f" AI sorted {r['ai']} new store{'s' if r['ai'] != 1 else ''}."
-    return flash(next, msg=msg)
 
 
 @app.post("/merchants/{merchant_id}/category")
@@ -320,13 +263,11 @@ def set_merchant_category(merchant_id: str, user=Depends(current_user), category
 def settings(request: Request, user=Depends(current_user), msg: str | None = None, error: str | None = None):
     with db.connect() as conn:
         budgets = q.budgets_for(conn, user["household_id"])
-        members = conn.execute("SELECT email FROM users WHERE household_id = %s ORDER BY email",
-                               (user["household_id"],)).fetchall()
         banks = conn.execute(
             "SELECT id, institution, last_synced_at, last_error FROM plaid_items WHERE household_id = %s "
             "ORDER BY institution", (user["household_id"],)).fetchall()
-    return page(request, "settings.html", user, "settings", budgets=budgets, members=members, msg=msg, error=error,
-                demo=DEMO_LOGIN, banks=banks, plaid_ready=plaid.available(), plaid_env=plaid.env())
+    return page(request, "settings.html", user, "settings", budgets=budgets, msg=msg, error=error,
+                banks=banks, plaid_ready=plaid.available(), plaid_env=plaid.env())
 
 
 @app.post("/settings/budgets")
@@ -346,28 +287,13 @@ async def save_budgets(request: Request, user=Depends(current_user)):
     return flash("/settings", msg="Budgets saved.")
 
 
-@app.post("/settings/members")
-def add_member(user=Depends(current_user), email: str = Form(...)):
-    email = email.strip().lower()
-    if "@" not in email or "." not in email.split("@")[-1]:
-        return flash("/settings", error="Enter a valid email address.")
-    try:
-        with db.connect() as conn:
-            conn.execute("INSERT INTO users (household_id, email, password_hash) VALUES (%s, %s, %s)",
-                         (user["household_id"], email, hasher.hash("demo1234")))
-            conn.commit()
-    except psycopg.errors.UniqueViolation:
-        return flash("/settings", error="That email already has an account.")
-    return flash("/settings", msg=f"Added {email} to your household.")
-
-
 # ---------- Plaid: connect a bank and keep it synced ----------
 
 @app.post("/plaid/link-token")
 def plaid_link_token(user=Depends(current_user)):
     """A short-lived token that lets this browser open Plaid's bank-login popup."""
     try:
-        return {"link_token": plaid.create_link_token(user["id"])}
+        return {"link_token": plaid.create_link_token(user["household_id"])}
     except plaid.PlaidError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
 

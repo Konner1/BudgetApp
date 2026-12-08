@@ -6,13 +6,6 @@ CREATE TABLE households (
     name text NOT NULL
 );
 
-CREATE TABLE users (
-    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    household_id  uuid NOT NULL REFERENCES households(id) ON DELETE CASCADE,
-    email         text NOT NULL UNIQUE,
-    password_hash text NOT NULL
-);
-
 CREATE TABLE accounts (
     id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     household_id uuid NOT NULL REFERENCES households(id) ON DELETE CASCADE,

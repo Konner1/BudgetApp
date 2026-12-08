@@ -21,7 +21,7 @@ import urllib.error
 import urllib.request
 from decimal import Decimal
 
-import importer
+import categorize
 
 HOSTS = {"sandbox": "https://sandbox.plaid.com", "production": "https://production.plaid.com"}
 
@@ -204,10 +204,10 @@ def sync_item(conn, item_id):
             "description": (t.get("merchant_name") or t.get("name") or "Unknown").strip()[:200],
         })
 
-    merchants, ai_count = importer.resolve_merchants(conn, household_id, [r["description"] for r in rows])
+    merchants, ai_count = categorize.resolve_merchants(conn, household_id, [r["description"] for r in rows])
     new_rows = 0
     for r in rows:
-        m = merchants[importer.normalize_merchant(r["description"])]
+        m = merchants[categorize.normalize_merchant(r["description"])]
         new_rows += conn.execute(
             "INSERT INTO transactions (account_id, merchant_id, category_id, posted_on, amount, description, dedupe_hash) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s) "

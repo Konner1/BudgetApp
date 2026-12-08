@@ -61,7 +61,9 @@ def total_spent(conn, household_id, start, end):
            FROM transactions t JOIN accounts a ON a.id = t.account_id
            LEFT JOIN categories c ON c.id = t.category_id
            WHERE a.household_id = %s AND t.posted_on BETWEEN %s AND %s
-             AND COALESCE(c.name, '') <> ALL(%s)""",
+             AND COALESCE(c.name, '') <> ALL(%s)
+             AND (t.category_id IS NOT NULL OR t.amount < 0)   -- uncategorized money coming in isn't "spending"
+          """,
         (household_id, start, end, list(NOT_SPENDING)),
     ).fetchone()["s"]
 

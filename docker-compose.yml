@@ -20,8 +20,6 @@ services:
     restart: unless-stopped   # comes back after a reboot, so syncing keeps running
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      SESSION_SECRET: ${SESSION_SECRET}
-      DEMO_LOGIN: "1"          # demo mode: any email/password logs in. Set to "0" for real passwords.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}      # optional: lets AI sort stores the keyword rules do not know
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
       TZ: ${APP_TIMEZONE:-America/Denver}   # so "this week" and "today" match your clock, not UTC
