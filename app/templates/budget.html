@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Budget Setup · Budget{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <div class="eyebrow">Budget Setup</div>
+    <h1>Your budgets</h1>
+  </div>
+  <form method="post" action="/budget/starter" class="controls">
+    <button class="btn ghost" type="submit" title="Adds common categories at $0. Nothing is overwritten.">Add suggested categories</button>
+  </form>
+</header>
+
+<section class="card pad">
+  <h3 class="mini-title">Add a budget</h3>
+  <form method="post" action="/budget/add" class="addrow">
+    <label>Name<input name="name" maxlength="40" placeholder="e.g. Coffee & snacks" required></label>
+    <label>Group<input name="group" list="groups" maxlength="40" placeholder="Pick or type a new one"></label>
+    <label>Amount<span class="money"><i>$</i><input name="amount" inputmode="decimal" placeholder="0" required></span></label>
+    <label>Per<select name="period"><option value="month">month</option><option value="week">week</option></select></label>
+    <button class="btn" type="submit">Add</button>
+  </form>
+  <datalist id="groups">{% for c in choices %}<option value="{{ c }}">{% endfor %}</datalist>
+</section>
+
+{% if not groups %}
+<section class="card empty">
+  <h2>No budgets yet</h2>
+  <p class="muted">Add one above, or press <b>Add suggested categories</b> for a starting list you can fill in.</p>
+</section>
+{% else %}
+<form method="post" action="/budget/save" id="budget-form"></form>
+<section class="card" style="margin-top: 20px">
+  <div class="card-head">
+    <h3>Monthly and weekly budgets</h3>
+    <span class="muted">Change any amount, then save. Spending is counted automatically.</span>
+  </div>
+  <div class="tablewrap">
+  <table class="sheet setup">
+    <thead><tr><th>Category</th><th>Amount</th><th>Per</th><th>Group</th><th class="c">Fixed bill</th><th></th></tr></thead>
+    <tbody>
+    {% for g in groups %}
+      <tr class="band" style="--tint: {{ g.tint }}; --strong: {{ g.color }}"><td colspan="6"><span class="swatch"></span>{{ g.name }}</td></tr>
+      {% for b in g.rows %}
+      <tr>
+        <td class="cat">{{ b.name }}</td>
+        <td><span class="money"><i>$</i><input form="budget-form" name="a_{{ b.id }}" inputmode="decimal" value="{{ '%.2f' % b.amount }}" aria-label="{{ b.name }} amount" required></span></td>
+        <td><select form="budget-form" name="p_{{ b.id }}" aria-label="{{ b.name }} period"><option value="month" {{ 'selected' if b.period == 'month' }}>month</option><option value="week" {{ 'selected' if b.period == 'week' }}>week</option></select></td>
+        <td><input form="budget-form" name="g_{{ b.id }}" list="groups" value="{{ b.group_name or '' }}" maxlength="40" placeholder="Other" aria-label="{{ b.name }} group"></td>
+        <td class="c"><input form="budget-form" type="checkbox" name="bill_{{ b.id }}" {{ 'checked' if b.is_bill }} aria-label="{{ b.name }} is a fixed bill" title="A bill is shown as paid or not paid on the weekly rings page"></td>
+        <td class="num"><button class="linkbtn" type="submit" form="rm-{{ b.id }}" title="Removes the budget. Past transactions keep their category.">Delete</button></td>
+      </tr>
+      {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <div class="card-foot">
+    <span class="muted">Monthly budgets add up to <b>{{ total|usd2 }}</b> (weekly ones are not included).</span>
+    <button class="btn" type="submit" form="budget-form">Save changes</button>
+  </div>
+</section>
+{% for g in groups %}{% for b in g.rows %}
+<form method="post" action="/budget/{{ b.id }}/remove" id="rm-{{ b.id }}" onsubmit="return confirm('Delete the {{ b.name|e }} budget? Past transactions keep their category.')"></form>
+{% endfor %}{% endfor %}
+{% endif %}
+{% endblock %}

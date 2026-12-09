@@ -15,7 +15,9 @@ def dedupe_hash(row, occurrence):
     key = f"{row['date']}|{row['amount']}|{row['description']}|{occurrence}"
     return hashlib.sha1(key.encode()).hexdigest()
 
-CATEGORIES = ["Eating out", "Groceries", "Fun money", "Gas", "Utilities", "Rent", "Income", "Transfer"]
+# name -> group on the balance sheet (None = not part of the budget)
+CATEGORIES = {"Eating out": "Food & dining", "Groceries": "Food & dining", "Fun money": "Personal & lifestyle",
+              "Gas": "Transportation", "Utilities": "Housing", "Rent": "Housing", "Income": None, "Transfer": None}
 
 # name, period, amount, is_bill   (listed in display order)
 BUDGETS = [
@@ -79,9 +81,10 @@ def ensure_seeded(conn):
         cards = [accounts[("Chase", "credit card")], accounts[("Capital One", "credit card")]]
 
         cat_ids = {}
-        for name in CATEGORIES:
+        for name, group in CATEGORIES.items():
             cat_ids[name] = conn.execute(
-                "INSERT INTO categories (household_id, name) VALUES (%s, %s) RETURNING id", (hid, name)).fetchone()["id"]
+                "INSERT INTO categories (household_id, name, group_name) VALUES (%s, %s, %s) RETURNING id",
+                (hid, name, group)).fetchone()["id"]
         for i, (name, period, amount, is_bill) in enumerate(BUDGETS):
             conn.execute("INSERT INTO budgets (category_id, period, amount, is_bill, sort_order) VALUES (%s, %s, %s, %s, %s)",
                          (cat_ids[name], period, amount, is_bill, i))

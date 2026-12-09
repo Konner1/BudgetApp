@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{# a tiny ring: how much of the budget is used (red once over, empty when there is no budget) #}
+{% macro mini(spent, budget) -%}
+{%- set pct = ([spent / budget, 1] | min if budget > 0 else 0) | float -%}
+<svg class="mini{{ ' over' if budget > 0 and spent > budget }}" width="32" height="32" viewBox="0 0 32 32" role="img"
+     aria-label="{{ '%.0f' % ((spent / budget * 100) if budget > 0 else 0) }}% of budget used">
+  <circle cx="16" cy="16" r="12" fill="none" stroke-width="5" class="t"/>
+  {% if pct > 0 %}<circle cx="16" cy="16" r="12" fill="none" stroke-width="5" class="f" stroke-linecap="round"
+    stroke-dasharray="{{ '%.2f' % (pct * 75.4) }} 75.4" transform="rotate(-90 16 16)"/>{% endif %}
+</svg>
+{%- endmacro %}
+{% block title %}Balance Sheet · Budget{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <div class="eyebrow">Balance Sheet</div>
+    <h1>{{ title }}</h1>
+  </div>
+  <div class="controls">
+    <div class="step">
+      <a href="/balance?m={{ prev }}" aria-label="Previous month">‹</a>
+      {% if next %}<a href="/balance?m={{ next }}" aria-label="Next month">›</a>{% else %}<span class="off">›</span>{% endif %}
+    </div>
+    <a class="btn ghost" href="/budget">Budget setup</a>
+  </div>
+</header>
+
+{% if loose %}
+<div class="note warnbox" role="status"><b>{{ loose }}</b> transaction{{ 's' if loose != 1 }} this month still need{{ '' if loose != 1 else 's' }} a category. <a href="/transactions">Sort them</a> so the numbers below are complete.</div>
+{% endif %}
+
+{% if not groups %}
+<section class="card empty">
+  <h2>Nothing to show for {{ title }} yet</h2>
+  <p class="muted">{% if has_budgets %}No budgets have an amount yet, and nothing was spent this month.{% else %}You haven't set up any budgets.{% endif %} <a href="/budget">Set up your budgets</a>.</p>
+</section>
+{% else %}
+<div class="bs-stack">
+  <section class="card">
+    <div class="card-head"><h3>Balance Statement</h3><span class="muted">Spent comes from your transactions automatically</span></div>
+    <div class="tablewrap">
+    <table class="sheet">
+      <thead><tr><th>Category</th><th class="num">Budget</th><th class="num">Spent</th><th class="num">Balance</th></tr></thead>
+      <tbody>
+      {% for g in groups %}
+        <tr class="band" style="--tint: {{ g.tint }}; --strong: {{ g.color }}">
+          <td><span class="swatch"></span>{{ g.name }}</td>
+          <td class="num">{{ g.budget|usd2 if g.budget else '–' }}</td>
+          <td class="num">{{ g.spent|usd2 if g.spent else '–' }}</td>
+          <td class="num {{ 'neg' if g.balance < 0 }}">{{ g.balance|usd2 if g.budget or g.spent else '–' }}</td>
+        </tr>
+        {% for r in g.rows %}
+        <tr style="--strong: {{ g.color }}">
+          <td class="cat"><span class="rowring">{{ mini(r.spent, r.budget) }}</span>{{ r.name }}{% if not r.budgeted and r.id != 'loose' %} <span class="tag">no budget</span>{% endif %}</td>
+          <td class="num muted-num">{{ r.budget|usd2 if r.budget else '–' }}</td>
+          <td class="num {{ 'spent' if r.spent }}">{{ r.spent|usd2 if r.spent else '–' }}</td>
+          <td class="num bal {{ 'neg' if r.balance < 0 }}">{{ r.balance|usd2 if r.budget or r.spent else '–' }}</td>
+        </tr>
+        {% endfor %}
+      {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr><td>Total</td><td class="num">{{ totals.budget|usd2 }}</td><td class="num spent">{{ totals.spent|usd2 }}</td><td class="num {{ 'neg' if totals.balance < 0 }}">{{ totals.balance|usd2 }}</td></tr>
+      </tfoot>
+    </table>
+    </div>
+  </section>
+
+    <section class="card dark">
+      <h3 class="mini-title">Month summary</h3>
+      <dl>
+        <div><dt>Budgeted</dt><dd>{{ totals.budget|usd2 }}</dd></div>
+        <div><dt>Spent</dt><dd class="spent">{{ totals.spent|usd2 }}</dd></div>
+        <div class="total"><dt>{{ 'Over budget' if totals.balance < 0 else 'Balance' }}</dt><dd class="{{ 'neg' if totals.balance < 0 }}">{{ totals.balance|usd2 }}</dd></div>
+      </dl>
+    </section>
+</div>
+{% endif %}
+{% endblock %}

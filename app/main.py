@@ -108,7 +108,7 @@ def health():
 
 @app.get("/")
 def home():
-    return RedirectResponse("/dashboard")
+    return RedirectResponse("/balance")
 
 
 # ---------- dashboard: week ----------
@@ -125,7 +125,7 @@ def dashboard_week(request: Request, user=Depends(current_user), d: str | None =
         total = q.total_spent(conn, hid, start, end)
         loose = q.uncategorized_count(conn, hid, start, end)
     rings = [q.ring(b["name"], spent.get(b["id"], {}).get("spent", 0), b["amount"])
-             for b in budgets if b["period"] == "week" and not b["is_bill"]]
+             for b in budgets if b["period"] == "week" and not b["is_bill"] and b["amount"] > 0]
     this_week = q.week_start(today)
     return page(request, "dashboard_week.html", user, "dashboard",
                 rings=rings, total=total, loose=loose, msg=msg, error=error,
@@ -150,6 +150,8 @@ def dashboard_month(request: Request, user=Depends(current_user), m: str | None 
 
     spending, bills = [], []
     for b in budgets:
+        if b["amount"] <= 0:
+            continue
         spent = month_spent.get(b["id"], {}).get("spent", 0)
         if b["is_bill"]:
             bills.append({"name": b["name"], "amount": b["amount"],
@@ -262,29 +264,110 @@ def set_merchant_category(merchant_id: str, user=Depends(current_user), category
 @app.get("/settings")
 def settings(request: Request, user=Depends(current_user), msg: str | None = None, error: str | None = None):
     with db.connect() as conn:
-        budgets = q.budgets_for(conn, user["household_id"])
         banks = conn.execute(
             "SELECT id, institution, last_synced_at, last_error FROM plaid_items WHERE household_id = %s "
             "ORDER BY institution", (user["household_id"],)).fetchall()
-    return page(request, "settings.html", user, "settings", budgets=budgets, msg=msg, error=error,
+    return page(request, "settings.html", user, "settings", msg=msg, error=error,
                 banks=banks, plaid_ready=plaid.available(), plaid_env=plaid.env())
 
 
-@app.post("/settings/budgets")
-async def save_budgets(request: Request, user=Depends(current_user)):
-    form = await request.form()
+# ---------- savings: income divided into reservoirs ----------
+
+def money(raw):
+    """'$1,200.50' -> Decimal. Blank -> 0. Anything else raises ValueError."""
+    raw = str(raw or "").replace("$", "").replace(",", "").strip()
+    if not raw:
+        return Decimal(0)
+    try:
+        value = Decimal(raw)
+    except Exception:
+        raise ValueError(f"'{raw}' isn't a valid amount.")
+    if not value.is_finite() or value < 0 or value > Decimal("99999999"):
+        raise ValueError(f"'{raw}' isn't a valid amount.")
+    return value.quantize(Decimal("0.01"))
+
+
+@app.get("/savings")
+def savings(request: Request, user=Depends(current_user), msg: str | None = None, error: str | None = None):
+    hid, today = user["household_id"], date.today()
+    first, last = q.month_bounds(today)
     with db.connect() as conn:
-        for b in q.budgets_for(conn, user["household_id"]):
-            raw = str(form.get(f"b_{b['id']}", "")).replace("$", "").replace(",", "").strip()
-            try:
-                amount = Decimal(raw)
-            except Exception:
-                return flash("/settings", error=f"'{raw}' isn't a valid amount for {b['name']}.")
-            if amount < 0:
-                return flash("/settings", error=f"{b['name']} can't be negative.")
-            conn.execute("UPDATE budgets SET amount = %s WHERE category_id = %s", (amount, b["id"]))
+        reservoirs = q.reservoirs_for(conn, hid)
+        income = q.income_total(conn, hid)
+        income_month = q.income_total(conn, hid, first, last)
+        assigned = q.allocated_total(conn, hid)
+    return page(request, "savings.html", user, "savings", reservoirs=reservoirs, income=income,
+                income_month=income_month, assigned=assigned, left=income - assigned,
+                total_saved=sum((r["balance"] for r in reservoirs), Decimal(0)),
+                month_label=f"{today:%B}", msg=msg, error=error)
+
+
+@app.post("/savings/reservoirs")
+def create_reservoir(user=Depends(current_user), name: str = Form(""), goal: str = Form(""), monthly: str = Form("")):
+    name = " ".join(name.split())[:40]
+    if not name:
+        return flash("/savings", error="Give the reservoir a name.")
+    try:
+        goal_amount, monthly_amount = money(goal), money(monthly)
+    except ValueError as e:
+        return flash("/savings", error=str(e))
+    hid = user["household_id"]
+    with db.connect() as conn:
+        cat = conn.execute("SELECT id FROM categories WHERE household_id = %s AND lower(name) = lower(%s)",
+                           (hid, name)).fetchone()
+        if cat and conn.execute("SELECT 1 FROM reservoirs WHERE category_id = %s", (cat["id"],)).fetchone():
+            return flash("/savings", error=f"You already have a reservoir called {name}.")
+        if not cat:
+            cat = conn.execute("INSERT INTO categories (household_id, name) VALUES (%s, %s) RETURNING id",
+                               (hid, name)).fetchone()
+        conn.execute("INSERT INTO reservoirs (category_id, monthly_amount, goal_amount) VALUES (%s, %s, %s)",
+                     (cat["id"], monthly_amount, goal_amount or None))
         conn.commit()
-    return flash("/settings", msg="Budgets saved.")
+    return flash("/savings", msg=f"Created {name}. Categorize spending as {name} and it draws from this reservoir.")
+
+
+@app.post("/savings/allocate")
+async def allocate_income(request: Request, user=Depends(current_user)):
+    """Divide income that hasn't been assigned yet among the reservoirs."""
+    form, hid = await request.form(), user["household_id"]
+    with db.connect() as conn:
+        reservoirs = q.reservoirs_for(conn, hid)
+        amounts = {}
+        for r in reservoirs:
+            try:
+                amount = money(form.get(f"a_{r['id']}"))
+            except ValueError as e:
+                return flash("/savings", error=f"{r['name']}: {e}")
+            if amount:
+                amounts[r["id"]] = amount
+        total = sum(amounts.values(), Decimal(0))
+        if not total:
+            return flash("/savings", error="Enter an amount for at least one reservoir.")
+        left = q.income_total(conn, hid) - q.allocated_total(conn, hid)
+        if total > left:
+            return flash("/savings", error=f"You only have {usd2(max(left, 0))} left to assign, and that adds up to {usd2(total)}.")
+        for cat_id, amount in amounts.items():
+            conn.execute("INSERT INTO allocations (household_id, category_id, amount) VALUES (%s, %s, %s)",
+                         (hid, cat_id, amount))
+        conn.commit()
+    return flash("/savings", msg=f"Assigned {usd2(total)} to {len(amounts)} reservoir{'s' if len(amounts) != 1 else ''}.")
+
+
+@app.post("/savings/reservoirs/{category_id}/remove")
+def remove_reservoir(category_id: str, user=Depends(current_user)):
+    """Stop tracking a reservoir. Its assigned money goes back to 'left to assign'. The category stays."""
+    try:
+        with db.connect() as conn:
+            cat = conn.execute("SELECT c.id, c.name FROM categories c JOIN reservoirs r ON r.category_id = c.id "
+                               "WHERE c.id = %s AND c.household_id = %s", (category_id, user["household_id"])).fetchone()
+            if not cat:
+                return flash("/savings", error="Couldn't find that reservoir.")
+            conn.execute("DELETE FROM allocations WHERE category_id = %s", (cat["id"],))
+            conn.execute("DELETE FROM reservoirs WHERE category_id = %s", (cat["id"],))
+            conn.commit()
+    except psycopg.Error:
+        return flash("/savings", error="Couldn't remove that reservoir.")
+    return flash("/savings", msg=f"Removed {cat['name']}. Its money is back in 'left to assign'.")
 
 
 # ---------- Plaid: connect a bank and keep it synced ----------
@@ -345,3 +428,155 @@ def plaid_disconnect(item_id: str, user=Depends(current_user)):
         ok = False
     return flash("/settings", msg="Bank disconnected. Your past transactions were kept.") if ok else \
         flash("/settings", error="Couldn't find that bank.")
+
+
+# ---------- balance sheet ----------
+
+@app.get("/balance")
+def balance(request: Request, user=Depends(current_user), m: str | None = None, msg: str | None = None,
+            error: str | None = None):
+    hid, today = user["household_id"], date.today()
+    first, last = q.month_bounds(q.parse_iso(f"{m}-01") if m else today)
+    with db.connect() as conn:
+        groups, totals = q.balance_sheet(conn, hid, first, last)
+        loose = q.uncategorized_count(conn, hid, first, last)
+        has_budgets = conn.execute("SELECT count(*) AS n FROM budgets b JOIN categories c ON c.id = b.category_id "
+                                   "WHERE c.household_id = %s", (hid,)).fetchone()["n"]
+    this_month = today.replace(day=1)
+    return page(request, "balance.html", user, "balance", groups=groups, totals=totals, loose=loose,
+                has_budgets=has_budgets,
+                title=f"{first:%B %Y}", is_current=(first == this_month), msg=msg, error=error,
+                prev=(first - timedelta(days=1)).strftime("%Y-%m"),
+                next=(last + timedelta(days=1)).strftime("%Y-%m") if first < this_month else None)
+
+
+# ---------- budget setup: add, change and remove budgets ----------
+
+RESERVED = {"income", "transfer"}
+
+
+def clean_name(raw, limit=40):
+    return " ".join(str(raw or "").split())[:limit]
+
+
+def group_choices(conn, hid):
+    used = {r["group_name"] for r in conn.execute(
+        "SELECT DISTINCT group_name FROM categories WHERE household_id = %s AND group_name IS NOT NULL", (hid,))}
+    return sorted(used | set(q.GROUP_ORDER), key=q.group_sort_key)
+
+
+@app.get("/budget")
+def budget_setup(request: Request, user=Depends(current_user), msg: str | None = None, error: str | None = None):
+    hid = user["household_id"]
+    with db.connect() as conn:
+        budgets = q.budgets_for(conn, hid)
+        reserved = {r["category_id"] for r in conn.execute(
+            "SELECT r.category_id FROM reservoirs r JOIN categories c ON c.id = r.category_id WHERE c.household_id = %s", (hid,))}
+        choices = group_choices(conn, hid)
+    by_group = {}
+    for b in budgets:
+        if b["id"] not in reserved:
+            by_group.setdefault(b["group_name"] or q.OTHER_GROUP, []).append(b)
+    style = q.group_style(sorted(by_group, key=q.group_sort_key))
+    groups = [{"name": n, "rows": by_group[n], "tint": style[n][0], "color": style[n][1]}
+              for n in sorted(by_group, key=q.group_sort_key)]
+    return page(request, "budget.html", user, "budget", groups=groups, choices=choices, msg=msg, error=error,
+                total=sum((b["amount"] for g in groups for b in g["rows"] if b["period"] == "month"), Decimal(0)))
+
+
+def parse_budget_fields(amount, period, group):
+    if period not in ("week", "month"):
+        raise ValueError("Pick per week or per month.")
+    group = clean_name(group)
+    return money(amount), period, (None if group.lower() == q.OTHER_GROUP.lower() else group or None)
+
+
+@app.post("/budget/save")
+async def save_budget(request: Request, user=Depends(current_user)):
+    form = await request.form()
+    with db.connect() as conn:
+        for b in q.budgets_for(conn, user["household_id"]):
+            cid = str(b["id"])
+            if f"a_{cid}" not in form:
+                continue                      # a reservoir or a row this page didn't show
+            try:
+                amount, period, group = parse_budget_fields(form.get(f"a_{cid}"), form.get(f"p_{cid}"), form.get(f"g_{cid}"))
+            except ValueError as e:
+                return flash("/budget", error=f"{b['name']}: {e}")
+            conn.execute("UPDATE budgets SET amount = %s, period = %s, is_bill = %s WHERE category_id = %s",
+                         (amount, period, f"bill_{cid}" in form, b["id"]))
+            conn.execute("UPDATE categories SET group_name = %s WHERE id = %s", (group, b["id"]))
+        conn.commit()
+    return flash("/budget", msg="Budgets saved.")
+
+
+@app.post("/budget/add")
+def add_budget(user=Depends(current_user), name: str = Form(""), group: str = Form(""), amount: str = Form(""),
+               period: str = Form("month")):
+    name = clean_name(name)
+    if not name:
+        return flash("/budget", error="Give the budget a name.")
+    if name.lower() in RESERVED:
+        return flash("/budget", error=f"'{name}' is tracked automatically, so it can't be a budget.")
+    try:
+        amount, period, group = parse_budget_fields(amount, period, group)
+    except ValueError as e:
+        return flash("/budget", error=str(e))
+    hid = user["household_id"]
+    with db.connect() as conn:
+        cat = conn.execute("SELECT id, name FROM categories WHERE household_id = %s AND lower(name) = lower(%s)",
+                           (hid, name)).fetchone()
+        if cat and conn.execute("SELECT 1 FROM reservoirs WHERE category_id = %s", (cat["id"],)).fetchone():
+            return flash("/budget", error=f"{cat['name']} is a savings reservoir. Manage it on the Savings page.")
+        if cat and conn.execute("SELECT 1 FROM budgets WHERE category_id = %s", (cat["id"],)).fetchone():
+            return flash("/budget", error=f"{cat['name']} already has a budget. Change it in the list below.")
+        if not cat:
+            cat = conn.execute("INSERT INTO categories (household_id, name) VALUES (%s, %s) RETURNING id, name",
+                               (hid, name)).fetchone()
+        conn.execute("UPDATE categories SET group_name = %s WHERE id = %s", (group, cat["id"]))
+        conn.execute("INSERT INTO budgets (category_id, period, amount, sort_order) VALUES "
+                     "(%s, %s, %s, (SELECT COALESCE(MAX(b.sort_order), 0) + 1 FROM budgets b "
+                     "JOIN categories c ON c.id = b.category_id WHERE c.household_id = %s))",
+                     (cat["id"], period, amount, hid))
+        conn.commit()
+    return flash("/budget", msg=f"Added {cat['name']}.")
+
+
+@app.post("/budget/starter")
+def starter_budgets(user=Depends(current_user)):
+    """Add the suggested categories that aren't there yet, at $0, so you only have to fill in amounts."""
+    hid, added = user["household_id"], 0
+    with db.connect() as conn:
+        taken = {r["name"].lower() for r in conn.execute("SELECT name FROM categories WHERE household_id = %s", (hid,))}
+        order = conn.execute("SELECT COALESCE(MAX(b.sort_order), 0) AS n FROM budgets b JOIN categories c "
+                             "ON c.id = b.category_id WHERE c.household_id = %s", (hid,)).fetchone()["n"]
+        for group, names in q.STARTER.items():
+            for name in names:
+                if name.lower() in taken:
+                    continue
+                cid = conn.execute("INSERT INTO categories (household_id, name, group_name) VALUES (%s, %s, %s) RETURNING id",
+                                   (hid, name, group)).fetchone()["id"]
+                order += 1
+                conn.execute("INSERT INTO budgets (category_id, period, amount, sort_order) VALUES (%s, 'month', 0, %s)",
+                             (cid, order))
+                added += 1
+        conn.commit()
+    return flash("/budget", msg=f"Added {added} suggested categories at $0. Fill in the amounts you want." if added
+                 else "All the suggested categories are already there.")
+
+
+@app.post("/budget/{category_id}/remove")
+def remove_budget(category_id: str, user=Depends(current_user)):
+    """Removes the budget only. The category stays, so past transactions keep their label."""
+    try:
+        uuid.UUID(category_id)
+    except ValueError:
+        return flash("/budget", error="Couldn't find that budget.")
+    with db.connect() as conn:
+        cat = conn.execute("SELECT name FROM categories WHERE id = %s AND household_id = %s",
+                           (category_id, user["household_id"])).fetchone()
+        n = conn.execute("DELETE FROM budgets WHERE category_id = %s AND EXISTS "
+                         "(SELECT 1 FROM categories c WHERE c.id = %s AND c.household_id = %s)",
+                         (category_id, category_id, user["household_id"])).rowcount if cat else 0
+        conn.commit()
+    return flash("/budget", msg=f"Removed the {cat['name']} budget.") if n else flash("/budget", error="Couldn't find that budget.")

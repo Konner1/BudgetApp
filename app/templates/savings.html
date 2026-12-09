@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Savings · Budget{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <div class="eyebrow">Total saved</div>
+    <h1>{{ total_saved|usd2 }}</h1>
+  </div>
+</header>
+
+<section class="panel stats">
+  <div><span class="muted">Income received</span><b>{{ income|usd2 }}</b><span class="muted">{{ income_month|usd2 }} in {{ month_label }}</span></div>
+  <div><span class="muted">Assigned to reservoirs</span><b>{{ assigned|usd2 }}</b></div>
+  <div class="{{ 'bad' if left < 0 }}"><span class="muted">Left to assign</span><b>{{ left|usd2 }}</b>{% if left < 0 %}<span class="muted">More is assigned than you've received</span>{% endif %}</div>
+</section>
+
+<h3 class="section">Divide your income</h3>
+{% if reservoirs %}
+<form method="post" action="/savings/allocate" class="panel" id="allocate">
+  {% for r in reservoirs %}
+  <div class="resv">
+    <div class="resv-main">
+      <h2>{{ r.name }}</h2>
+      <p class="muted">{{ r.assigned|usd2 }} added · {{ r.spent|usd2 }} spent{% if r.monthly_amount > 0 %} · plan {{ r.monthly_amount|usd0 }}/month{% endif %}</p>
+      {% if r.goal_amount %}
+      <div class="bar" role="img" aria-label="{{ r.name }}: {{ r.balance|usd0 }} of {{ r.goal_amount|usd0 }} goal"><i style="width: {{ (r.pct * 100)|round(1) }}%"></i></div>
+      <p class="muted">{{ (r.pct * 100)|round|int }}% of {{ r.goal_amount|usd0 }} goal</p>
+      {% endif %}
+    </div>
+    <div class="resv-bal {{ 'bad' if r.balance < 0 }}">
+      <b>{{ r.balance|usd2 }}</b>
+      <span class="muted">{{ 'overdrawn' if r.balance < 0 else 'balance' }}</span>
+    </div>
+    <label class="resv-add">Add
+      <span class="money"><i>$</i><input name="a_{{ r.id }}" inputmode="decimal" placeholder="0" data-plan="{{ '%.0f' % r.monthly_amount if r.monthly_amount > 0 }}"></span>
+    </label>
+    <button class="btn ghost" type="submit" form="rm-{{ r.id }}"
+            onclick="return confirm('Remove {{ r.name }}? Its assigned money goes back to left to assign.')">Remove</button>
+  </div>
+  {% endfor %}
+  <div class="resv-foot">
+    <span class="muted">{{ left|usd2 }} left to assign</span>
+    <span class="inline-actions">
+      <button class="btn ghost" type="button" id="fill-plan">Fill in my monthly plan</button>
+      <button class="btn" type="submit">Assign</button>
+    </span>
+  </div>
+</form>
+{% for r in reservoirs %}<form id="rm-{{ r.id }}" method="post" action="/savings/reservoirs/{{ r.id }}/remove"></form>{% endfor %}
+<script>
+  document.getElementById("fill-plan").addEventListener("click", function () {
+    document.querySelectorAll("#allocate input[data-plan]").forEach(function (i) { if (i.dataset.plan) i.value = i.dataset.plan; });
+  });
+</script>
+{% else %}
+<section class="panel pad empty-note">
+  <p>No reservoirs yet. Create one below (Car, MBA program, Kids&hellip;), then divide your income between them.</p>
+</section>
+{% endif %}
+
+<h3 class="section">New reservoir</h3>
+<form method="post" action="/savings/reservoirs" class="panel pad">
+  <div class="fields">
+    <label>Name <input name="name" maxlength="40" placeholder="Car" required></label>
+    <label>Goal <span class="muted">optional</span>
+      <span class="money"><i>$</i><input name="goal" inputmode="decimal" placeholder="8000"></span></label>
+    <label>Monthly plan <span class="muted">optional</span>
+      <span class="money"><i>$</i><input name="monthly" inputmode="decimal" placeholder="30"></span></label>
+  </div>
+  <button class="btn" type="submit">Create reservoir</button>
+  <p class="fine">A reservoir is a category. When a transaction is categorized as the reservoir's name, it draws the balance down. Whatever you don't spend stays and keeps growing.</p>
+</form>
+{% endblock %}

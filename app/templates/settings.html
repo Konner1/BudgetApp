@@ -7,22 +7,10 @@
   </div>
 </header>
 
-<h3 class="section">Budgets</h3>
-<form method="post" action="/settings/budgets" class="panel pad">
-  <div class="fields">
-    {% for b in budgets %}
-    <label>{{ b.name }} <span class="muted">{{ 'per week' if b.period == 'week' else ('due each month' if b.is_bill else 'per month') }}</span>
-      <span class="money"><i>$</i><input name="b_{{ b.id }}" inputmode="decimal" value="{{ '%.0f' % b.amount }}" required></span>
-    </label>
-    {% endfor %}
-  </div>
-  <button class="btn" type="submit">Save budgets</button>
-</form>
-
 <h3 class="section">Connected banks</h3>
 <section class="panel pad">
   {% if not plaid_ready %}
-  <p class="muted">Not set up yet. Add <code>PLAID_CLIENT_ID</code>, <code>PLAID_SECRET</code> and <code>PLAID_TOKEN_KEY</code> to <code>.env</code>, then restart. CSV import keeps working in the meantime.</p>
+  <p class="muted">Not set up yet. Add <code>PLAID_CLIENT_ID</code>, <code>PLAID_SECRET</code> and <code>PLAID_TOKEN_KEY</code> to <code>.env</code>, then restart.</p>
   {% else %}
   {% if banks %}
   <ul class="members">

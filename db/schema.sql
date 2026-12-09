@@ -33,6 +33,7 @@ CREATE TABLE categories (
     id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     household_id uuid NOT NULL REFERENCES households(id) ON DELETE CASCADE,
     name         text NOT NULL,
+    group_name   text,                   -- which band of the balance sheet it sits in (Housing, Food & dining...)
     UNIQUE (household_id, name)
 );
 
@@ -60,6 +61,24 @@ CREATE TABLE transactions (
     UNIQUE (account_id, dedupe_hash)     -- importing the same file twice adds nothing
 );
 CREATE INDEX transactions_posted_on_idx ON transactions (posted_on);
+
+-- A reservoir is a category that saves up: money assigned to it from income piles up, spending in
+-- that category draws it down, and what is left rolls over. goal_amount is optional ("MBA program").
+CREATE TABLE reservoirs (
+    category_id    uuid PRIMARY KEY REFERENCES categories(id) ON DELETE CASCADE,
+    monthly_amount numeric(12,2) NOT NULL DEFAULT 0 CHECK (monthly_amount >= 0),   -- the plan, not automatic
+    goal_amount    numeric(12,2) CHECK (goal_amount > 0),
+    created_on     date NOT NULL DEFAULT CURRENT_DATE                              -- spending counts from here
+);
+
+-- Each row moves money from "left to assign" (income not yet divided up) into a reservoir.
+CREATE TABLE allocations (
+    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    household_id uuid NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+    category_id  uuid NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+    amount       numeric(12,2) NOT NULL CHECK (amount > 0),
+    allocated_on date NOT NULL DEFAULT CURRENT_DATE
+);
 
 -- One budget per category. period says what the amount covers.
 --   is_bill = true: a fixed bill that is either paid or not (rent, utilities)

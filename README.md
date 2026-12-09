@@ -18,6 +18,11 @@ Open http://localhost:8000. There is no login: the app is for one person on one 
 - Stop: `docker compose down` (your data is kept). Start again: `docker compose up -d`.
 - Reset everything, including connected banks: `docker compose down -v && docker compose up --build`
 
+## Pages
+- **Balance Sheet** (home): this month's budgets in groups (Housing, Food & dining...) with Category, Budget, Spent and Balance, plus a donut of where the money went. Spent is filled in automatically from your transactions; a negative balance shows in red.
+- **Budget Setup**: add, change and delete budgets (monthly or weekly), choose each one's group, or add a list of suggested categories at $0.
+- **Transactions**, **Savings** (reservoirs, below), **Weekly Rings** (the earlier ring view) and **Settings** (bank connections).
+
 ## Connect a bank (Plaid)
 1. Make a free account at https://dashboard.plaid.com and copy your **client_id** and **Sandbox secret** (Developers → Keys).
 2. Put them in `.env` as `PLAID_CLIENT_ID` and `PLAID_SECRET`. Leave `PLAID_ENV=sandbox`. Generate `PLAID_TOKEN_KEY` as shown in `.env.example`.
@@ -27,6 +32,12 @@ Open http://localhost:8000. There is no login: the app is for one person on one 
 Your bank password goes only to Plaid's own window. The app stores an encrypted access token, never credentials. Re-syncing never creates duplicates.
 
 Real banks need `PLAID_ENV=production`, Plaid's production approval, and for Chase, Wells Fargo and Capital One an HTTPS redirect URI (`PLAID_REDIRECT_URI`), so localhost alone isn't enough for those.
+
+## Savings: reservoirs
+Savings page: your **income received** is divided into **reservoirs** (Car, MBA program, Kids...).
+- A reservoir is a category. Money you assign to it piles up, spending categorized as it draws it down, and what's left rolls over.
+- Income is whatever is categorized as Income. **Left to assign** = income minus what you've already divided up, and you can't assign more than that.
+- Each reservoir can have a goal (shows a progress bar) and a monthly plan. "Fill in my monthly plan" pre-fills the boxes; nothing is added until you press Assign.
 
 ## How transactions get a category
 1. A store you've seen before keeps its category (including any you fixed by hand).
