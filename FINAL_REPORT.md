@@ -117,9 +117,9 @@ erDiagram
 
 ## Demo video
 
-<video src="https://github.com/Konner1/BudgetApp/raw/main/docs/demo.mp4" controls muted width="800">
-  Your browser can't play the video. <a href="docs/demo.mp4">Download docs/demo.mp4</a>.
-</video>
+
+https://github.com/user-attachments/assets/5693fd41-5412-4532-9c97-2e77fbbea396
+
 
 About 50 seconds: connecting a bank through Plaid's sandbox, the Balance Sheet, Budget Setup (adding and removing a budget), the Full Summary, Savings, and Net Worth. All data in the video is Plaid's fake sandbox data. If the player doesn't load, open [docs/demo.mp4](docs/demo.mp4).
 
