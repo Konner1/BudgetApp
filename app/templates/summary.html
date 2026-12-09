@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Full Summary · Budget{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <div class="eyebrow">Full Summary</div>
+    <h1>{{ year }}</h1>
+  </div>
+  <div class="controls">
+    <div class="step">
+      {% if prev %}<a href="/summary?y={{ prev }}" aria-label="Previous year">‹</a>{% else %}<span class="off">‹</span>{% endif %}
+      {% if next %}<a href="/summary?y={{ next }}" aria-label="Next year">›</a>{% else %}<span class="off">›</span>{% endif %}
+    </div>
+  </div>
+</header>
+
+{% if not data.groups %}
+<section class="card empty"><h2>Nothing recorded in {{ year }}</h2><p class="muted">Once transactions come in, every category shows up here month by month.</p></section>
+{% else %}
+<section class="card">
+  <div class="card-head"><h3>Spending by month</h3><span class="muted">What you spent in each category, month by month</span></div>
+  <div class="tablewrap">
+  <table class="sheet yr">
+    <thead>
+      <tr><th>Category</th>{% for mo in months %}<th class="num">{{ mo }}</th>{% endfor %}<th class="num">Total</th><th class="num">Avg / mo</th></tr>
+    </thead>
+    <tbody>
+    {% for g in data.groups %}
+      <tr class="band" style="--tint: {{ g.tint }}; --strong: {{ g.color }}">
+        <td><span class="swatch"></span>{{ g.name }}</td>
+        {% for v in g.vals %}<td class="num">{{ v|usd0 if v and loop.index <= data.last_month else '' }}</td>{% endfor %}
+        <td class="num">{{ g.total|usd0 }}</td><td class="num">{{ avg(g.total)|usd0 if data.last_month else '' }}</td>
+      </tr>
+      {% for r in g.rows %}
+      <tr>
+        <td class="cat">{{ r.name }}</td>
+        {% for v in r.vals %}
+        {% if loop.index > data.last_month %}<td class="num fut"></td>
+        {% else %}<td class="num">{{ v|usd0 if v else '–' }}</td>{% endif %}
+        {% endfor %}
+        <td class="num bal">{{ r.total|usd0 if r.total else '–' }}</td>
+        <td class="num muted-num">{{ avg(r.total)|usd0 if data.last_month else '' }}</td>
+      </tr>
+      {% endfor %}
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr class="f-income"><td>Income</td>{% for v in data.income %}<td class="num">{{ v|usd0 if v and loop.index <= data.last_month else '' }}</td>{% endfor %}<td class="num">{{ data.income_total|usd0 }}</td><td class="num">{{ avg(data.income_total)|usd0 if data.last_month else '' }}</td></tr>
+      <tr><td>Spent</td>{% for v in data.spent %}<td class="num spent">{{ v|usd0 if v and loop.index <= data.last_month else '' }}</td>{% endfor %}<td class="num spent">{{ data.spent_total|usd0 }}</td><td class="num spent">{{ avg(data.spent_total)|usd0 if data.last_month else '' }}</td></tr>
+      <tr class="f-net"><td>Left over</td>{% for i in range(12) %}{% set v = data.income[i] - data.spent[i] %}<td class="num">{{ v|usd0 if i < data.last_month and (data.income[i] or data.spent[i]) else '' }}</td>{% endfor %}{% set t = data.income_total - data.spent_total %}<td class="num">{{ t|usd0 }}</td><td class="num">{{ avg(t)|usd0 if data.last_month else '' }}</td></tr>
+    </tfoot>
+  </table>
+  </div>
+</section>
+<p class="fine">Savings reservoirs, Income and Transfers are left out of the spending rows. Income is whatever is categorized as Income.</p>
+{% endif %}
+{% endblock %}

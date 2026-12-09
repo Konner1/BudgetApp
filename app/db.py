@@ -31,6 +31,23 @@ MIGRATIONS = [
          WHEN 'Groceries' THEN 'Food & dining' WHEN 'Eating out' THEN 'Food & dining'
          WHEN 'Fun money' THEN 'Personal & lifestyle' END
        WHERE group_name IS NULL AND name IN ('Rent','Utilities','Gas','Groceries','Eating out','Fun money')""",
+    "ALTER TABLE accounts ADD COLUMN IF NOT EXISTS balance numeric(14,2)",
+    "ALTER TABLE accounts ADD COLUMN IF NOT EXISTS balance_updated timestamptz",
+    """CREATE TABLE IF NOT EXISTS balance_snapshots (
+        account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        taken_on   date NOT NULL,
+        balance    numeric(14,2) NOT NULL,
+        PRIMARY KEY (account_id, taken_on)
+    )""",
+    # made-up balances for the fake starter accounts only
+    """UPDATE accounts SET balance_updated = now(), balance = CASE institution || '/' || type
+         WHEN 'Wells Fargo/checking' THEN 4820.55 WHEN 'Chase/credit card' THEN 612.30
+         WHEN 'Capital One/credit card' THEN 241.08 END
+       WHERE plaid_account_id IS NULL AND balance IS NULL
+         AND institution || '/' || type IN ('Wells Fargo/checking', 'Chase/credit card', 'Capital One/credit card')""",
+    """INSERT INTO balance_snapshots (account_id, taken_on, balance)
+       SELECT id, CURRENT_DATE, balance FROM accounts WHERE balance IS NOT NULL
+       ON CONFLICT DO NOTHING""",
     """CREATE TABLE IF NOT EXISTS reservoirs (
         category_id    uuid PRIMARY KEY REFERENCES categories(id) ON DELETE CASCADE,
         monthly_amount numeric(12,2) NOT NULL DEFAULT 0 CHECK (monthly_amount >= 0),

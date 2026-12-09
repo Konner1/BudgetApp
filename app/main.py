@@ -111,66 +111,9 @@ def home():
     return RedirectResponse("/balance")
 
 
-# ---------- dashboard: week ----------
-
 @app.get("/dashboard")
-def dashboard_week(request: Request, user=Depends(current_user), d: str | None = None, msg: str | None = None,
-                   error: str | None = None):
-    hid, today = user["household_id"], date.today()
-    start = q.week_start(q.parse_iso(d) or today)
-    end = start + timedelta(days=6)
-    with db.connect() as conn:
-        budgets = q.budgets_for(conn, hid)
-        spent = q.spent_by_category(conn, hid, start, end)
-        total = q.total_spent(conn, hid, start, end)
-        loose = q.uncategorized_count(conn, hid, start, end)
-    rings = [q.ring(b["name"], spent.get(b["id"], {}).get("spent", 0), b["amount"])
-             for b in budgets if b["period"] == "week" and not b["is_bill"] and b["amount"] > 0]
-    this_week = q.week_start(today)
-    return page(request, "dashboard_week.html", user, "dashboard",
-                rings=rings, total=total, loose=loose, msg=msg, error=error,
-                title="This week" if start == this_week else "Week of " + f"{start:%b} {start.day}",
-                range_label=short_range(start, end),
-                prev=(start - timedelta(days=7)).isoformat(),
-                next=(start + timedelta(days=7)).isoformat() if start < this_week else None)
-
-
-# ---------- dashboard: month ----------
-
-@app.get("/dashboard/month")
-def dashboard_month(request: Request, user=Depends(current_user), m: str | None = None):
-    hid, today = user["household_id"], date.today()
-    first, last = q.month_bounds(q.parse_iso(f"{m}-01") if m else today)
-    days = (last - first).days + 1
-    weeks = q.weeks_in_month(first, last)
-    with db.connect() as conn:
-        budgets = q.budgets_for(conn, hid)
-        month_spent = q.spent_by_category(conn, hid, first, last)
-        week_spent = [q.spent_by_category(conn, hid, s, e) for s, e in weeks]
-
-    spending, bills = [], []
-    for b in budgets:
-        if b["amount"] <= 0:
-            continue
-        spent = month_spent.get(b["id"], {}).get("spent", 0)
-        if b["is_bill"]:
-            bills.append({"name": b["name"], "amount": b["amount"],
-                          **q.bill_status(spent, month_spent.get(b["id"], {}).get("last"), b["amount"])})
-        elif b["period"] == "week":
-            budget = q.whole_dollars(b["amount"] * days / 7)
-            wk = []
-            for (s, e), ws in zip(weeks, week_spent):
-                wb = q.whole_dollars(b["amount"] * ((e - s).days + 1) / 7)
-                wk.append({"label": short_range(s, e), "ring": q.ring(b["name"], ws.get(b["id"], {}).get("spent", 0), wb)})
-            spending.append({"name": b["name"], "note": f"{usd0(b['amount'])} a week", "ring": q.ring(b["name"], spent, budget), "weeks": wk})
-        else:
-            spending.append({"name": b["name"], "note": "monthly budget", "ring": q.ring(b["name"], spent, b["amount"]), "weeks": []})
-
-    this_month = today.replace(day=1)
-    return page(request, "dashboard_month.html", user, "dashboard",
-                spending=spending, bills=bills, title=f"{first:%B %Y}", is_current=(first == this_month),
-                prev=(first - timedelta(days=1)).strftime("%Y-%m"),
-                next=(last + timedelta(days=1)).strftime("%Y-%m") if first < this_month else None)
+def old_dashboard():
+    return RedirectResponse("/balance")
 
 
 # ---------- transactions ----------
@@ -503,8 +446,7 @@ async def save_budget(request: Request, user=Depends(current_user)):
                 amount, period, group = parse_budget_fields(form.get(f"a_{cid}"), form.get(f"p_{cid}"), form.get(f"g_{cid}"))
             except ValueError as e:
                 return flash("/budget", error=f"{b['name']}: {e}")
-            conn.execute("UPDATE budgets SET amount = %s, period = %s, is_bill = %s WHERE category_id = %s",
-                         (amount, period, f"bill_{cid}" in form, b["id"]))
+            conn.execute("UPDATE budgets SET amount = %s, period = %s WHERE category_id = %s", (amount, period, b["id"]))
             conn.execute("UPDATE categories SET group_name = %s WHERE id = %s", (group, b["id"]))
         conn.commit()
     return flash("/budget", msg="Budgets saved.")
@@ -580,3 +522,106 @@ def remove_budget(category_id: str, user=Depends(current_user)):
                          (category_id, category_id, user["household_id"])).rowcount if cat else 0
         conn.commit()
     return flash("/budget", msg=f"Removed the {cat['name']} budget.") if n else flash("/budget", error="Couldn't find that budget.")
+
+
+# ---------- full summary: the whole year, month by month ----------
+
+MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+@app.get("/summary")
+def summary(request: Request, user=Depends(current_user), y: str | None = None):
+    hid, today = user["household_id"], date.today()
+    year = int(y) if y and y.isdigit() and 2000 <= int(y) <= today.year else today.year
+    with db.connect() as conn:
+        data = q.year_summary(conn, hid, year, today)
+        earliest = q.first_year(conn, hid) or today.year
+    n = data["last_month"]
+    return page(request, "summary.html", user, "summary", data=data, year=year, months=MONTH_NAMES,
+                avg=(lambda total: total / n if n else None),
+                prev=year - 1 if year > earliest else None, next=year + 1 if year < today.year else None)
+
+
+# ---------- net worth ----------
+
+@app.get("/networth")
+def networth(request: Request, user=Depends(current_user), msg: str | None = None, error: str | None = None):
+    hid = user["household_id"]
+    with db.connect() as conn:
+        accounts = q.accounts_with_balance(conn, hid)
+        history = q.networth_history(conn, hid)
+    assets = [a for a in accounts if not a["liability"]]
+    debts = [a for a in accounts if a["liability"]]
+    total_assets = sum((a["balance"] or 0 for a in assets), Decimal(0))
+    total_debts = sum((a["balance"] or 0 for a in debts), Decimal(0))
+    pts = q.line_points(history)
+    change = (history[-1][1] - history[0][1]) if len(history) > 1 else None
+    return page(request, "networth.html", user, "networth", assets=assets, debts=debts, total_assets=total_assets,
+                total_debts=total_debts, net=total_assets - total_debts, pts=pts, change=change,
+                since=history[0][0] if history else None, msg=msg, error=error,
+                missing=[a for a in accounts if a["balance"] is None],
+                line=" ".join(f"{p['x']},{p['y']}" for p in pts),
+                low=min((v for _, v in history), default=None), high=max((v for _, v in history), default=None))
+
+
+def record_balance(conn, account_id, amount):
+    conn.execute("UPDATE accounts SET balance = %s, balance_updated = now() WHERE id = %s", (amount, account_id))
+    conn.execute("INSERT INTO balance_snapshots (account_id, taken_on, balance) VALUES (%s, CURRENT_DATE, %s) "
+                 "ON CONFLICT (account_id, taken_on) DO UPDATE SET balance = EXCLUDED.balance", (account_id, amount))
+
+
+def manual_account(conn, hid, account_id):
+    """An account you typed in yourself (bank-linked ones update on their own)."""
+    try:
+        uuid.UUID(account_id)
+    except ValueError:
+        return None
+    return conn.execute("SELECT id, institution FROM accounts WHERE id = %s AND household_id = %s "
+                        "AND plaid_account_id IS NULL", (account_id, hid)).fetchone()
+
+
+@app.post("/networth/accounts")
+def add_manual_account(user=Depends(current_user), name: str = Form(""), kind: str = Form("asset"),
+                       balance: str = Form("")):
+    name = clean_name(name, 60)
+    if not name:
+        return flash("/networth", error="Give the account a name.")
+    if kind not in ("asset", "debt"):
+        return flash("/networth", error="Pick asset or debt.")
+    try:
+        amount = money(balance)
+    except ValueError as e:
+        return flash("/networth", error=str(e))
+    with db.connect() as conn:
+        acct = conn.execute("INSERT INTO accounts (household_id, institution, type) VALUES (%s, %s, %s) RETURNING id",
+                            (user["household_id"], name, "debt" if kind == "debt" else "asset")).fetchone()
+        record_balance(conn, acct["id"], amount)
+        conn.commit()
+    return flash("/networth", msg=f"Added {name}.")
+
+
+@app.post("/networth/accounts/{account_id}/balance")
+def set_account_balance(account_id: str, user=Depends(current_user), balance: str = Form("")):
+    try:
+        amount = money(balance)
+    except ValueError as e:
+        return flash("/networth", error=str(e))
+    with db.connect() as conn:
+        acct = manual_account(conn, user["household_id"], account_id)
+        if not acct:
+            return flash("/networth", error="That account updates itself from your bank.")
+        record_balance(conn, acct["id"], amount)
+        conn.commit()
+    return flash("/networth", msg=f"Updated {acct['institution']}.")
+
+
+@app.post("/networth/accounts/{account_id}/remove")
+def remove_manual_account(account_id: str, user=Depends(current_user)):
+    """Deletes an account you typed in, together with its transactions and balance history."""
+    with db.connect() as conn:
+        acct = manual_account(conn, user["household_id"], account_id)
+        if not acct:
+            return flash("/networth", error="Couldn't find that account.")
+        conn.execute("DELETE FROM accounts WHERE id = %s", (acct["id"],))
+        conn.commit()
+    return flash("/networth", msg=f"Removed {acct['institution']}.")

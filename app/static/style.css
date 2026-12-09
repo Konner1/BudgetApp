@@ -85,40 +85,11 @@ h1 { font-size: 34px; line-height: 1.15; font-weight: 800; letter-spacing: -.025
 .empty { padding: 40px; text-align: center; color: var(--ink-2); }
 
 /* ---------- rings ---------- */
-.rings { display: grid; grid-template-columns: repeat(3, 1fr); }
-.ring-cell { padding: 34px 16px 30px; text-align: center; }
-.ring-cell + .ring-cell { border-left: 1px solid var(--line); }
-.ring-cell h2 { font-size: 17px; font-weight: 700; margin-top: 18px; }
-.ring-cell p { font-size: 14px; color: var(--ink-2); margin-top: 2px; }
-.ring-cell p.warn { color: var(--over); }
-.ring { display: block; margin: 0 auto; overflow: visible; }
-.ring .track { stroke: var(--track); }
-.ring .fill { stroke: var(--accent); animation: ringfill .9s cubic-bezier(.2, .7, .2, 1) both; }
-.ring.over .fill { stroke: var(--over); }
-.ring .v { font: 700 30px var(--sans); fill: var(--ink); letter-spacing: -.02em; }
-.ring .s { font: 13px var(--sans); fill: var(--ink-2); }
-.ring.mini .v { font: 700 13px var(--sans); }
-@keyframes ringfill { from { stroke-dashoffset: var(--circ); } to { stroke-dashoffset: var(--off); } }
-@media (prefers-reduced-motion: reduce) { .ring .fill { animation: none; } }
 
 .summary { margin: 20px 2px 0; color: var(--ink-2); }
 .summary b { color: var(--ink); font-size: 16px; }
 .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin: 0 8px 1px 14px; }
 
-/* ---------- month rows ---------- */
-.mrow { display: grid; grid-template-columns: 200px 132px 1fr; gap: 28px; align-items: center; padding: 22px 26px; }
-.mrow + .mrow, .bill + .bill { border-top: 1px solid var(--line); }
-.mname h2, .bill h2 { font-size: 17px; font-weight: 700; }
-.mname p { font-size: 14px; }
-.weeks { display: flex; gap: 18px; flex-wrap: wrap; justify-content: flex-end; }
-.wk { text-align: center; }
-.wk span { display: block; font-size: 12px; color: var(--ink-2); margin-top: 4px; }
-.bill { display: flex; justify-content: space-between; align-items: center; padding: 20px 26px; gap: 16px; }
-.state { display: flex; align-items: center; gap: 14px; }
-.pill { font-size: 13px; font-weight: 600; padding: 5px 14px; border-radius: 999px; border: 1px solid var(--ink-2); }
-.pill.paid { background: var(--accent-dark); border-color: var(--accent-dark); color: #fff; }
-.pill.partial { background: var(--accent-soft); border-color: var(--accent-dark); color: var(--accent-dark); }
-.pill.unpaid { background: transparent; }
 
 /* ---------- tables ---------- */
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -173,8 +144,6 @@ form.inline input { min-width: 260px; }
   .brand { padding: 0 4px 4px; } .side-foot { display: none; }
   .side nav { flex-direction: row; flex-wrap: wrap; gap: 4px; } .side nav a { padding: 8px 12px; gap: 8px; font-size: 13.5px; } .side nav .ico { display: none; }
   main { padding: 24px 16px 48px; }
-  .rings { grid-template-columns: 1fr; } .ring-cell + .ring-cell { border-left: 0; border-top: 1px solid var(--line); }
-  .mrow { grid-template-columns: 1fr; gap: 14px; } .weeks { justify-content: flex-start; }
   .tally { margin-left: 0; }
   table { font-size: 13px; } th, td { padding: 9px 10px; }
 }
@@ -266,3 +235,62 @@ table.setup td { padding: 9px 28px; vertical-align: middle; }
 .card.dark dl div { flex: 1; min-width: 160px; flex-direction: column; align-items: flex-start; gap: 4px; border-bottom: 0; padding: 4px 0; }
 .card.dark .total { padding-top: 4px; }
 .card.dark dl div { justify-content: flex-start; } .card.dark .total dd { font-size: 16px; }
+
+/* ---------- full summary + net worth ---------- */
+table.yr { font-size: 13px; min-width: 940px; }
+.yr th, .yr td { padding: 10px 7px; white-space: nowrap; }
+.yr th:first-child, .yr td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; padding-left: 24px; min-width: 170px; }
+.yr tr.band td:first-child { background: var(--tint); }
+.yr tbody tr:hover:not(.band) td:first-child { background: var(--hover); }
+.yr tr.band td { padding: 10px; font-size: 11px; }
+.yr tr.band td.num { font-size: 12px; }
+.yr .fut { background: repeating-linear-gradient(135deg, transparent 0 5px, #F1F5F9 5px 6px); }
+.yr tfoot td { padding: 12px 10px; font-size: 13px; }
+.yr tfoot td:first-child { background: var(--navy); padding-left: 24px; }
+.yr tfoot tr + tr td { border-top: 1px solid #1E293B; }
+
+.nw-tiles { display: flex; gap: 14px; }
+.nw-tiles div { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 12px 20px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-width: 150px; }
+.nw-tiles span { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; font-weight: 800; color: #64748B; }
+.nw-tiles b { font-size: 20px; letter-spacing: -.01em; }
+.neg-t { color: var(--over); } .pos-t { color: #15803D; }
+.nw-chart { padding: 20px 28px 16px; }
+.nw-chart svg { height: 170px; display: block; }
+.nw-axis { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--ink-2); margin-top: 8px; }
+.nw-empty { padding: 28px; }
+.nw-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px; align-items: start; }
+.acct { list-style: none; margin: 0; padding: 0; }
+.acct li { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 14px 28px; border-bottom: 1px solid var(--line); }
+.acct li:last-child { border-bottom: 0; }
+.acct li > div { display: flex; flex-direction: column; min-width: 0; }
+.acct .muted { text-transform: capitalize; }
+.acct .amt { font-size: 16px; font-variant-numeric: tabular-nums; }
+.bal-edit { display: flex; align-items: center; gap: 8px; margin: 0; }
+.bal-edit .money { width: 130px; }
+.bal-edit .btn { padding: 7px 14px; }
+.nw-add { grid-template-columns: 1.6fr 1.2fr 160px auto; }
+.card-head b { font-variant-numeric: tabular-nums; }
+@media (max-width: 960px) { .nw-cols { grid-template-columns: 1fr; } .nw-tiles { width: 100%; } .nw-add { grid-template-columns: 1fr 1fr; } .nw-add .btn { grid-column: 1 / -1; } }
+main { min-width: 0; }                       /* lets wide tables scroll inside their card instead of stretching the page */
+.acct li { flex-wrap: wrap; }
+.acct li > div { flex: 1 1 140px; }
+.bal-edit { flex-wrap: wrap; justify-content: flex-end; }
+
+/* full summary: spreadsheet grid */
+table.yr { border-collapse: separate; border-spacing: 0; }
+.yr th, .yr td { border-right: 1px solid #E2E8F0; border-bottom: 1px solid #E2E8F0; }
+.yr th:last-child, .yr td:last-child { border-right: 0; }
+.yr thead th { border-top: 1px solid #E2E8F0; background: #F1F5F9; color: #475569; text-align: center; }
+.yr thead th:first-child { text-align: left; }
+.yr td.num { text-align: right; }
+.yr tbody tr:not(.band):nth-child(even) td { background: #FAFBFD; }
+.yr tbody tr:not(.band):nth-child(even) td:first-child { background: #FAFBFD; }
+.yr td:first-child { border-right: 2px solid #CBD5E1; }
+.yr th:first-child { border-right: 2px solid #CBD5E1; }
+.yr th:nth-last-child(2), .yr td:nth-last-child(2) { border-right: 2px solid #CBD5E1; }   /* line before Avg */
+.yr th:nth-last-child(3), .yr td:nth-last-child(3) { border-right: 2px solid #CBD5E1; }   /* line before Total */
+.yr tr.band td { border-bottom: 1px solid #CBD5E1; border-top: 1px solid #CBD5E1; }
+.yr tbody tr:hover:not(.band) td { background: #EFF6FF; }
+.yr .bal { background-clip: padding-box; }
+.yr tfoot td { border-color: #1E293B; border-right: 1px solid #1E293B; border-bottom: 1px solid #1E293B; }
+.yr .fut { background-color: #F8FAFC; }

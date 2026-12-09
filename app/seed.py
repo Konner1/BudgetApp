@@ -73,10 +73,13 @@ def ensure_seeded(conn):
         hid = conn.execute("INSERT INTO households (name) VALUES (%s) RETURNING id", (label,)).fetchone()["id"]
 
         accounts = {}
-        for inst, typ in (("Wells Fargo", "checking"), ("Chase", "credit card"), ("Capital One", "credit card")):
+        for inst, typ, bal in (("Wells Fargo", "checking", 4820.55), ("Chase", "credit card", 612.30),
+                               ("Capital One", "credit card", 241.08)):
             accounts[(inst, typ)] = conn.execute(
-                "INSERT INTO accounts (household_id, institution, type) VALUES (%s, %s, %s) RETURNING id",
-                (hid, inst, typ)).fetchone()["id"]
+                "INSERT INTO accounts (household_id, institution, type, balance, balance_updated) "
+                "VALUES (%s, %s, %s, %s, now()) RETURNING id", (hid, inst, typ, bal)).fetchone()["id"]
+            conn.execute("INSERT INTO balance_snapshots (account_id, taken_on, balance) VALUES (%s, CURRENT_DATE, %s)",
+                         (accounts[(inst, typ)], bal))
         checking = accounts[("Wells Fargo", "checking")]
         cards = [accounts[("Chase", "credit card")], accounts[("Capital One", "credit card")]]
 

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Net Worth · Budget{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <div class="eyebrow">Net Worth</div>
+    <h1>{{ net|usd2 }}</h1>
+  </div>
+  <div class="nw-tiles">
+    <div><span>Assets</span><b>{{ total_assets|usd2 }}</b></div>
+    <div><span>Debts</span><b class="neg-t">{{ total_debts|usd2 }}</b></div>
+  </div>
+</header>
+
+<section class="card">
+  <div class="card-head"><h3>Over time</h3>
+    {% if change is not none %}<span class="muted">{{ 'Up' if change >= 0 else 'Down' }} <b class="{{ 'pos-t' if change >= 0 else 'neg-t' }}">{{ change|abs|usd2 }}</b> since {{ since.strftime('%b %-d') }}</span>{% endif %}</div>
+  {% if pts %}
+  <div class="nw-chart">
+    <svg viewBox="0 0 640 170" width="100%" preserveAspectRatio="none" role="img" aria-label="Net worth over time, from {{ low|usd0 }} to {{ high|usd0 }}">
+      <polygon points="{{ pts[0].x }},170 {{ line }} {{ pts[-1].x }},170" fill="#2563EB" opacity=".08"/>
+      <polyline points="{{ line }}" fill="none" stroke="#2563EB" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+    </svg>
+    <div class="nw-axis"><span>{{ pts[0].date.strftime('%b %-d, %Y') }} · {{ pts[0].value|usd0 }}</span><span>{{ pts[-1].date.strftime('%b %-d, %Y') }} · {{ pts[-1].value|usd0 }}</span></div>
+  </div>
+  {% else %}
+  <p class="empty-note nw-empty">The trend line appears once balances have been recorded on two different days. Each bank sync (and each balance you update) adds a point.</p>
+  {% endif %}
+</section>
+
+<div class="nw-cols">
+  {% for title, items, total, debt in (("Assets", assets, total_assets, false), ("Debts", debts, total_debts, true)) %}
+  <section class="card">
+    <div class="card-head"><h3>{{ title }}</h3><b class="{{ 'neg-t' if debt }}">{{ total|usd2 }}</b></div>
+    {% if not items %}<p class="empty-note nw-empty">None yet.</p>{% endif %}
+    <ul class="acct">
+      {% for a in items %}
+      <li>
+        <div><b>{{ a.institution }}</b><span class="muted">{{ a.type }}{% if a.balance_updated %} · updated {{ a.balance_updated.strftime('%b %-d') }}{% endif %}</span></div>
+        {% if a.manual %}
+        <form method="post" action="/networth/accounts/{{ a.id }}/balance" class="bal-edit">
+          <span class="money"><i>$</i><input name="balance" inputmode="decimal" value="{{ '%.2f' % a.balance if a.balance is not none else '' }}" placeholder="0.00" aria-label="{{ a.institution }} balance" required></span>
+          <button class="btn ghost" type="submit">Update</button>
+          <button class="linkbtn" type="submit" form="rm-{{ a.id }}" title="Deletes this account, its transactions and balance history">Delete</button>
+        </form>
+        {% else %}
+        <b class="amt {{ 'neg-t' if debt }}">{{ a.balance|usd2 if a.balance is not none else 'Waiting for sync' }}</b>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+</div>
+
+<section class="card pad" style="margin-top: 24px">
+  <h3 class="mini-title">Add an account by hand</h3>
+  <form method="post" action="/networth/accounts" class="addrow nw-add">
+    <label>Name<input name="name" maxlength="60" placeholder="e.g. Car, Roth IRA, Student loan" required></label>
+    <label>Type<select name="kind"><option value="asset">Asset (you own)</option><option value="debt">Debt (you owe)</option></select></label>
+    <label>Balance<span class="money"><i>$</i><input name="balance" inputmode="decimal" placeholder="0" required></span></label>
+    <button class="btn" type="submit">Add</button>
+  </form>
+  <p class="fine">Accounts linked through your bank update themselves. For ones you add by hand, enter what it's worth or what you owe and update it whenever you like.</p>
+</section>
+{% for a in assets + debts %}{% if a.manual %}
+<form method="post" action="/networth/accounts/{{ a.id }}/remove" id="rm-{{ a.id }}" onsubmit="return confirm('Delete {{ a.institution|e }}? Its transactions and balance history go with it.')"></form>
+{% endif %}{% endfor %}
+{% endblock %}

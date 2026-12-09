@@ -37,17 +37,16 @@
   </div>
   <div class="tablewrap">
   <table class="sheet setup">
-    <thead><tr><th>Category</th><th>Amount</th><th>Per</th><th>Group</th><th class="c">Fixed bill</th><th></th></tr></thead>
+    <thead><tr><th>Category</th><th>Amount</th><th>Per</th><th>Group</th><th></th></tr></thead>
     <tbody>
     {% for g in groups %}
-      <tr class="band" style="--tint: {{ g.tint }}; --strong: {{ g.color }}"><td colspan="6"><span class="swatch"></span>{{ g.name }}</td></tr>
+      <tr class="band" style="--tint: {{ g.tint }}; --strong: {{ g.color }}"><td colspan="5"><span class="swatch"></span>{{ g.name }}</td></tr>
       {% for b in g.rows %}
       <tr>
         <td class="cat">{{ b.name }}</td>
         <td><span class="money"><i>$</i><input form="budget-form" name="a_{{ b.id }}" inputmode="decimal" value="{{ '%.2f' % b.amount }}" aria-label="{{ b.name }} amount" required></span></td>
         <td><select form="budget-form" name="p_{{ b.id }}" aria-label="{{ b.name }} period"><option value="month" {{ 'selected' if b.period == 'month' }}>month</option><option value="week" {{ 'selected' if b.period == 'week' }}>week</option></select></td>
         <td><input form="budget-form" name="g_{{ b.id }}" list="groups" value="{{ b.group_name or '' }}" maxlength="40" placeholder="Other" aria-label="{{ b.name }} group"></td>
-        <td class="c"><input form="budget-form" type="checkbox" name="bill_{{ b.id }}" {{ 'checked' if b.is_bill }} aria-label="{{ b.name }} is a fixed bill" title="A bill is shown as paid or not paid on the weekly rings page"></td>
         <td class="num"><button class="linkbtn" type="submit" form="rm-{{ b.id }}" title="Removes the budget. Past transactions keep their category.">Delete</button></td>
       </tr>
       {% endfor %}

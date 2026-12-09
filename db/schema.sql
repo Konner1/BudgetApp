@@ -12,7 +12,9 @@ CREATE TABLE accounts (
     institution  text NOT NULL,          -- Wells Fargo, Chase, Capital One
     type         text NOT NULL,          -- checking, credit card
     plaid_item_id    uuid,               -- set when the account came from a Plaid connection
-    plaid_account_id text UNIQUE
+    plaid_account_id text UNIQUE,
+    balance          numeric(14,2),      -- what the account holds now (for cards and loans: what is owed)
+    balance_updated  timestamptz
 );
 
 -- A bank connected through Plaid. The access token is stored ENCRYPTED (see app/plaid.py).
@@ -89,4 +91,12 @@ CREATE TABLE budgets (
     amount      numeric(12,2) NOT NULL CHECK (amount >= 0),
     is_bill     boolean NOT NULL DEFAULT false,
     sort_order  integer NOT NULL DEFAULT 0
+);
+
+-- One balance per account per day, so net worth can be charted over time.
+CREATE TABLE balance_snapshots (
+    account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    taken_on   date NOT NULL,
+    balance    numeric(14,2) NOT NULL,
+    PRIMARY KEY (account_id, taken_on)
 );

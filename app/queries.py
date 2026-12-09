@@ -25,15 +25,6 @@ def month_bounds(d):
     return first, first.replace(day=calendar.monthrange(d.year, d.month)[1])
 
 
-def weeks_in_month(first, last):
-    """Monday-based weeks that touch the month, clipped to the month's edges."""
-    out, s = [], week_start(first)
-    while s <= last:
-        out.append((max(s, first), min(s + timedelta(days=6), last)))
-        s += timedelta(days=7)
-    return out
-
-
 def budgets_for(conn, household_id):
     return conn.execute(
         """SELECT c.id, c.name, c.group_name, b.period, b.amount, b.is_bill
@@ -76,26 +67,8 @@ def uncategorized_count(conn, household_id, start, end):
     ).fetchone()["n"]
 
 
-def ring(label, spent, budget):
-    spent, budget = Decimal(spent), Decimal(budget)
-    pct = float(spent / budget) if budget > 0 else 0.0
-    return {
-        "label": label, "spent": spent, "budget": budget,
-        "pct": max(0.0, min(pct, 1.0)),
-        "over": spent > budget, "left": budget - spent, "over_by": spent - budget,
-    }
-
-
 def whole_dollars(x):
     return Decimal(x).quantize(Decimal(1))
-
-
-def bill_status(spent, last, amount):
-    if spent >= amount:
-        return {"state": "paid", "label": "Paid", "detail": f"{last:%b} {last.day}" if last else ""}
-    if spent > 0:
-        return {"state": "partial", "label": "Partly paid", "detail": f"${spent:,.0f} of ${amount:,.0f}"}
-    return {"state": "unpaid", "label": "Not paid", "detail": ""}
 
 
 # ---------- savings: income, reservoirs ----------
@@ -227,3 +200,121 @@ def balance_sheet(conn, household_id, first, last):
     totals = {k: sum((g[k] for g in out), Decimal(0)) for k in ("budget", "spent", "balance")}
     return out, totals
 
+
+
+# ---------- net worth ----------
+
+LIABILITY_TYPES = {"credit card", "debt", "loan", "mortgage"}
+
+
+def is_liability(account_type):
+    return (account_type or "").lower() in LIABILITY_TYPES
+
+
+def accounts_with_balance(conn, household_id):
+    rows = conn.execute(
+        """SELECT id, institution, type, balance, balance_updated, plaid_account_id IS NULL AS manual
+           FROM accounts WHERE household_id = %s ORDER BY institution""", (household_id,)).fetchall()
+    for r in rows:
+        r["liability"] = is_liability(r["type"])
+    return rows
+
+
+def networth_history(conn, household_id):
+    """[(date, net worth)] using each account's latest known balance on each recorded day."""
+    kinds = {r["id"]: is_liability(r["type"]) for r in conn.execute(
+        "SELECT id, type FROM accounts WHERE household_id = %s", (household_id,))}
+    snaps = conn.execute(
+        """SELECT s.account_id, s.taken_on, s.balance FROM balance_snapshots s JOIN accounts a ON a.id = s.account_id
+           WHERE a.household_id = %s ORDER BY s.taken_on""", (household_id,)).fetchall()
+    latest, out, i = {}, [], 0
+    for day in sorted({s["taken_on"] for s in snaps}):
+        while i < len(snaps) and snaps[i]["taken_on"] <= day:
+            latest[snaps[i]["account_id"]] = snaps[i]["balance"]
+            i += 1
+        out.append((day, sum((-b if kinds[a] else b for a, b in latest.items()), Decimal(0))))
+    return out
+
+
+def line_points(history, width=640, height=170, pad=14):
+    """Pixel coordinates for the net worth line. Needs two or more days of history."""
+    if len(history) < 2:
+        return []
+    lo, hi = min(v for _, v in history), max(v for _, v in history)
+    span = float(hi - lo) or 1.0
+    t0, t1 = history[0][0].toordinal(), history[-1][0].toordinal()
+    pts = []
+    for d, v in history:
+        x = pad + (d.toordinal() - t0) / max(t1 - t0, 1) * (width - 2 * pad)
+        y = height - pad - float(v - lo) / span * (height - 2 * pad)
+        pts.append({"x": round(x, 1), "y": round(y, 1), "date": d, "value": v})
+    return pts
+
+
+# ---------- full summary: every category, every month ----------
+
+def year_summary(conn, household_id, year, today):
+    """Spending per category per month for one year, in the same groups as the balance sheet."""
+    start, end = date(year, 1, 1), date(year, 12, 31)
+    names = {r["id"]: r for r in conn.execute(
+        "SELECT id, name, group_name FROM categories WHERE household_id = %s", (household_id,))}
+    skip = {r["category_id"] for r in conn.execute(
+        "SELECT r.category_id FROM reservoirs r JOIN categories c ON c.id = r.category_id WHERE c.household_id = %s",
+        (household_id,))}
+    cells = {}
+    for r in conn.execute(
+            """SELECT t.category_id, EXTRACT(month FROM t.posted_on)::int AS m, SUM(-t.amount) AS s
+               FROM transactions t JOIN accounts a ON a.id = t.account_id
+               WHERE a.household_id = %s AND t.posted_on BETWEEN %s AND %s
+                 AND (t.category_id IS NOT NULL OR t.amount < 0) GROUP BY 1, 2""", (household_id, start, end)):
+        key = r["category_id"] or "loose"
+        cells.setdefault(key, [Decimal(0)] * 12)[r["m"] - 1] = r["s"]
+    income = [Decimal(0)] * 12
+    for r in conn.execute(
+            """SELECT EXTRACT(month FROM t.posted_on)::int AS m, SUM(t.amount) AS s
+               FROM transactions t JOIN accounts a ON a.id = t.account_id JOIN categories c ON c.id = t.category_id
+               WHERE a.household_id = %s AND c.name = 'Income' AND t.posted_on BETWEEN %s AND %s GROUP BY 1""",
+            (household_id, start, end)):
+        income[r["m"] - 1] = r["s"]
+
+    budgets = {b["id"]: b for b in budgets_for(conn, household_id)}
+    lines = {}
+    for key, vals in cells.items():
+        if key == "loose":
+            lines[key] = {"name": "Needs a category", "group": OTHER_GROUP, "vals": vals}
+            continue
+        c = names.get(key)
+        if not c or key in skip or c["name"] in NOT_SPENDING:
+            continue
+        lines[key] = {"name": c["name"], "group": c["group_name"] or OTHER_GROUP, "vals": vals}
+    for bid, b in budgets.items():        # a budgeted category with no spending still gets a row
+        if bid not in lines and bid not in skip and b["amount"] > 0:
+            lines[bid] = {"name": b["name"], "group": b["group_name"] or OTHER_GROUP, "vals": [Decimal(0)] * 12}
+
+    last_month = 12 if year < today.year else (today.month if year == today.year else 0)
+    for key, ln in lines.items():
+        b = budgets.get(key)
+        ln["over"] = [bool(b and b["amount"] > 0 and i < last_month and
+                           ln["vals"][i] > month_budget(b["amount"], b["period"], calendar.monthrange(year, i + 1)[1]))
+                      for i in range(12)]
+        ln["total"] = sum(ln["vals"], Decimal(0))
+
+    by_group = {}
+    for ln in lines.values():
+        by_group.setdefault(ln["group"], []).append(ln)
+    style = group_style(sorted(by_group, key=group_sort_key))
+    groups = []
+    for name in sorted(by_group, key=group_sort_key):
+        rows = sorted(by_group[name], key=lambda r: (-r["total"], r["name"].lower()))
+        groups.append({"name": name, "rows": rows, "tint": style[name][0], "color": style[name][1],
+                       "vals": [sum((r["vals"][i] for r in rows), Decimal(0)) for i in range(12)],
+                       "total": sum((r["total"] for r in rows), Decimal(0))})
+    spent = [sum((g["vals"][i] for g in groups), Decimal(0)) for i in range(12)]
+    return {"groups": groups, "income": income, "spent": spent, "last_month": last_month,
+            "income_total": sum(income, Decimal(0)), "spent_total": sum(spent, Decimal(0))}
+
+
+def first_year(conn, household_id):
+    r = conn.execute("SELECT MIN(EXTRACT(year FROM t.posted_on))::int AS y FROM transactions t "
+                     "JOIN accounts a ON a.id = t.account_id WHERE a.household_id = %s", (household_id,)).fetchone()
+    return r["y"]

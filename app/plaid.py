@@ -117,6 +117,8 @@ def account_type(acct):
     sub = (acct.get("subtype") or "").lower()
     if acct.get("type") == "credit":
         return "credit card"
+    if acct.get("type") == "loan":
+        return "loan"
     return ACCOUNT_TYPES.get(sub, sub or acct.get("type") or "account")
 
 
@@ -155,6 +157,23 @@ def _fetch_changes(access_token, cursor):
             if e.code != "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION":
                 raise
     raise PlaidError("Plaid's data kept changing during the sync. Try again in a minute.")
+
+
+def save_balances(conn, access_token, ours):
+    """Record what each account holds right now (best effort: a failure here never blocks the sync)."""
+    try:
+        accounts = call("/accounts/get", {"access_token": access_token}).get("accounts", [])
+    except PlaidError:
+        return
+    for a in accounts:
+        cur = (a.get("balances") or {}).get("current")
+        our_id = ours.get(a["account_id"])
+        if cur is None or not our_id:
+            continue
+        bal = Decimal(str(cur)).quantize(Decimal("0.01"))
+        conn.execute("UPDATE accounts SET balance = %s, balance_updated = now() WHERE id = %s", (bal, our_id))
+        conn.execute("INSERT INTO balance_snapshots (account_id, taken_on, balance) VALUES (%s, CURRENT_DATE, %s) "
+                     "ON CONFLICT (account_id, taken_on) DO UPDATE SET balance = EXCLUDED.balance", (our_id, bal))
 
 
 def sync_item(conn, item_id):
@@ -222,6 +241,7 @@ def sync_item(conn, item_id):
         "DELETE FROM transactions WHERE dedupe_hash = ANY(%s) AND account_id = ANY(%s)",
         (gone, list(ours.values()))).rowcount if gone else 0
 
+    save_balances(conn, access_token, ours)
     conn.execute("UPDATE plaid_items SET cursor = %s, last_synced_at = now(), last_error = NULL WHERE id = %s",
                  (cursor, item["id"]))
     conn.commit()

@@ -19,9 +19,9 @@ Open http://localhost:8000. There is no login: the app is for one person on one 
 - Reset everything, including connected banks: `docker compose down -v && docker compose up --build`
 
 ## Pages
-- **Balance Sheet** (home): this month's budgets in groups (Housing, Food & dining...) with Category, Budget, Spent and Balance, plus a donut of where the money went. Spent is filled in automatically from your transactions; a negative balance shows in red.
+- **Balance Sheet** (home): this month's budgets in groups (Housing, Food & dining...) with Category, Budget, Spent and Balance, with a small ring on each row showing how much of the budget is used. Spent is filled in automatically from your transactions; a negative balance shows in red.
 - **Budget Setup**: add, change and delete budgets (monthly or weekly), choose each one's group, or add a list of suggested categories at $0.
-- **Transactions**, **Savings** (reservoirs, below), **Weekly Rings** (the earlier ring view) and **Settings** (bank connections).
+- **Full Summary** (every category by month for the year), **Net Worth** (assets minus debts), **Transactions**, **Savings** (reservoirs, below) and **Settings** (bank connections).
 
 ## Connect a bank (Plaid)
 1. Make a free account at https://dashboard.plaid.com and copy your **client_id** and **Sandbox secret** (Developers → Keys).
