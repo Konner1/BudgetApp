@@ -2,11 +2,9 @@
 
 CS 452 Final Project · Konner Kinghorn · Repo: https://github.com/Konner1/BudgetApp
 
-> Items in **[brackets]** are for Konner to fill in or confirm before submitting.
-
 ## Project summary
 
-BudgetApp is a private budgeting dashboard that runs on my own computer. It pulls transactions from my banks through Plaid, sorts them into categories (with a little help from OpenAI), and shows me where my money went against the budgets I set: a monthly balance sheet, a full-year summary, savings "reservoirs," and net worth.
+BudgetApp is a private budgeting dashboard that runs on my own computer. It pulls transactions from my banks through Plaid, sorts them into categories (using embedded vectors generated from OpenAI), and shows me where my money went against the budgets I set: a monthly balance sheet, a full-year summary, savings "reservoirs," and net worth.
 
 ## Diagrams
 
@@ -123,13 +121,11 @@ erDiagram
 
 ## What did I learn?
 
-**[Confirm or edit these. They come from what actually happened while building the project.]**
-
 1. **Syncing has to be safe to repeat.** Plaid hands over only what changed since a saved cursor, and every transaction is stored under a unique id with an upsert. Running the sync twice, or running it from the background job and the "Sync now" button at once, never creates duplicates. Getting the sign convention right also mattered: Plaid reports money out as positive, and one refund briefly showed up as "-$483 spent this week" until I stopped counting uncategorized money coming in as spending.
 2. **Keep the secrets out of the app's reach.** Connecting a bank taught me the difference between credentials and tokens. The bank password only ever goes into Plaid's window, the app keeps just an encrypted access token, keys live in a gitignored `.env`, and the repo holds only synthetic demo data. I also learned that real banks need Plaid production approval, and Chase needs an HTTPS redirect link that plain localhost can't provide, so the project runs on Plaid's sandbox.
 3. **A database in Docker only builds its tables once.** The schema file runs only when the database volume is first created, so every later change needed an idempotent migration that runs at startup. Otherwise the app broke on my existing data.
 4. **Use AI where it earns its cost.** My original plan used embeddings for matching store names. The final version is simpler: a store keeps whatever category it was given, keyword rules catch the common ones, and only genuinely new stores go to OpenAI in one batched call. Remembering the answer per store means a given store is almost never sent to the API twice.
-5. **[Add one of your own: something that surprised you or changed how you think about building software.]**
+5. **Plan and then prompt** It's a lot easier to build with AI once you have taken the time to plan out what you want to do before prompting it. It also helps to only prompt it with one thing at a time so you can manage and review it a lot easier. 
 
 ## Does the project integrate with AI?
 
@@ -143,20 +139,20 @@ Yes, in one place at run time: **categorizing new stores**.
 
 ## How did I use AI to build the project?
 
-**[Confirm and edit in your own words.]** I built the project with **Claude Code** in VS Code, working in conversation:
+I built the project with **Claude Code** in VS Code, working in conversation:
 - **Planning:** we started in plan mode. Claude researched Plaid's pricing and approval rules and answered "will this work in Docker?" before I committed to a design, and I made the main decisions (local-only, Plaid, a single user with no login, savings reservoirs).
-- **Building:** Claude wrote most of the Python, SQL and HTML/CSS in small steps, and I reviewed and directed each one: I decided what pages to have (modeled on a classmate's DimeManagement app), the layout, the colors and the wording.
+- **Building:** Claude wrote most of the Python, SQL and HTML/CSS in small steps, and I reviewed and directed each one: I decided what pages to have (modeled on a friend's DimeManagement app), the layout, the colors and the wording.
 - **Testing:** Claude wrote throwaway test scripts, including a mocked Plaid server and end-to-end checks that created, changed and deleted data through the real routes, then cleaned up after themselves. It also took screenshots of each page for me to react to.
 - **Security review:** I asked for security to be the top priority, and Claude helped me check what is stored, what is sent to outside services, and what could leak through git.
-- The code is mine to explain, and I **[describe a time you disagreed with or corrected the AI, e.g. the color palette, removing the weekly rings, asking for a rewrite]**.
+- The code is mine to explain, and I had to change how the DB was set up because claude initially came up with a very complicated and detailed ERD. I also advocated for using the vectors to OpenAI instead of just having a claude API set up which saved my around $30 a month for using the dashboard. I built and designed the UI and edited with claude and partly in CSS/HTML the way it looked- genterating a color pallete that I liked and designing a layout that is intuative to me.
 
 ## Why this project is interesting to me
 
-**[Edit in your own words.]** My wife and I want to know where our money actually goes. Our spending is spread across a bank account and two credit cards, and a spreadsheet never survives past a few weeks. I wanted something that pulls the transactions in on its own, sorts them, and shows me at a glance whether we're within budget. I plan to keep using it after this class, which is why I cared so much about keeping the data private.
+**[Edit in your own words.]** My wife and I want to know where our money actually goes. Our spending is spread across a few bank accounts and multiple credit cards, and a spreadsheet never survives past a few weeks and it's annoying to have to enter everything manually. I wanted something that pulls the transactions in on its own, sorts them, and shows me at a glance whether we're within budget. I plan to keep using it after this class, which is why I cared so much about keeping the data private.
 
 ## Failover, scaling, performance, authentication and concurrency
 
-BudgetApp is a **single-user app on one computer**, so I designed for safety and recovery rather than scale. Here is what it does and doesn't do.
+This budget app/dashboard is a **single-user app on one computer**, so I designed for safety and recovery rather than scale. Here is what it does and doesn't do.
 
 ### Failover
 - **Survives restarts:** both containers use `restart: unless-stopped`, so the app comes back after a reboot, and the data sits in a Docker volume (`down` keeps it, only `down -v` wipes it). A database migration runs at startup so older data keeps working.
@@ -190,4 +186,4 @@ There is **no login, on purpose**, because it only runs on my own computer:
 
 ## Share with future students?
 
-**[Write "yes, share" or "no, don't share".]**
+**No**
