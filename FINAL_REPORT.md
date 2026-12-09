@@ -186,7 +186,7 @@ There is **no login, on purpose**, because it only runs on my own computer:
 
 ## Class channel post
 
-**[Paste the link to your post here.]** The post should include a few sentences about the project, why you're interested, the repo link, and the demo video or GIF.
+**https://teams.microsoft.com/l/message/19:b7a9fa30a7b445a086318d36000bc4af@thread.tacv2/1796859378528?tenantId=c6fc6e9b-51fb-48a8-b779-9ee564b40413&groupId=a934451f-d246-405c-b387-774fdd5b47c2&parentMessageId=1796859378528&teamName=CS%20452%20(Fall%202026)%20001&channelName=Report%20-%20Final%20Project&createdTime=1796859378528** 
 
 ## Share with future students?
 
