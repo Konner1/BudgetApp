@@ -112,8 +112,8 @@ def reservoirs_for(conn, household_id):
 
 GROUP_ORDER = ["Housing", "Transportation", "Food & dining", "Personal & lifestyle", "Savings & goals", "Miscellaneous"]
 # (band tint, strong color) per group, in GROUP_ORDER; groups you add yourself reuse these in turn.
-GROUP_COLORS = [("#EAF1FE", "#2563EB"), ("#E3F4F5", "#0E9AA7"), ("#F0EAFD", "#7C3AED"),
-                ("#FCE9F2", "#DB2777"), ("#E6F6EC", "#16A34A"), ("#EDF0F4", "#64748B")]
+GROUP_COLORS = [("#E3EDEF", "#3D757F"), ("#F6EFE0", "#C8A665"), ("#E4ECE9", "#5D7D72"),
+                ("#F0E4E8", "#6B384A"), ("#F2F5E1", "#C1CD7E"), ("#E8EFED", "#96B1A8")]
 OTHER_GROUP = "Other"
 
 # Suggested budget categories (all start at $0 so nothing is invented): group -> names.
@@ -135,7 +135,7 @@ def group_style(names):
         if n in GROUP_ORDER:
             out[n] = GROUP_COLORS[GROUP_ORDER.index(n)]
         elif n == OTHER_GROUP:
-            out[n] = ("#F1F5F9", "#94A3B8")
+            out[n] = ("#EDF1EF", "#B8C4BF")
         else:
             out[n] = GROUP_COLORS[(len(GROUP_ORDER) + extra) % len(GROUP_COLORS)]
             extra += 1

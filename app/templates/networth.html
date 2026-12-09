@@ -18,8 +18,8 @@
   {% if pts %}
   <div class="nw-chart">
     <svg viewBox="0 0 640 170" width="100%" preserveAspectRatio="none" role="img" aria-label="Net worth over time, from {{ low|usd0 }} to {{ high|usd0 }}">
-      <polygon points="{{ pts[0].x }},170 {{ line }} {{ pts[-1].x }},170" fill="#2563EB" opacity=".08"/>
-      <polyline points="{{ line }}" fill="none" stroke="#2563EB" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+      <polygon points="{{ pts[0].x }},170 {{ line }} {{ pts[-1].x }},170" fill="#3D757F" opacity=".08"/>
+      <polyline points="{{ line }}" fill="none" stroke="#3D757F" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
     </svg>
     <div class="nw-axis"><span>{{ pts[0].date.strftime('%b %-d, %Y') }} · {{ pts[0].value|usd0 }}</span><span>{{ pts[-1].date.strftime('%b %-d, %Y') }} · {{ pts[-1].value|usd0 }}</span></div>
   </div>
