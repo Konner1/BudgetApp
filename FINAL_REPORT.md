@@ -121,8 +121,7 @@ erDiagram
 https://github.com/user-attachments/assets/5693fd41-5412-4532-9c97-2e77fbbea396
 
 
-About 50 seconds: connecting a bank through Plaid's sandbox, the Balance Sheet, Budget Setup (adding and removing a budget), the Full Summary, Savings, and Net Worth. All data in the video is Plaid's fake sandbox data. If the player doesn't load, open [docs/demo.mp4](docs/demo.mp4).
-
+About 50 seconds: connecting a bank through Plaid's sandbox, the Balance Sheet, Budget Setup (adding and removing a budget), the Full Summary, Savings, and Net Worth.
 ## What did I learn?
 
 1. **Syncing has to be safe to repeat.** Plaid hands over only what changed since a saved cursor, and every transaction is stored under a unique id with an upsert. Running the sync twice, or running it from the background job and the "Sync now" button at once, never creates duplicates. Getting the sign convention right also mattered: Plaid reports money out as positive, and one refund briefly showed up as "-$483 spent this week" until I stopped counting uncategorized money coming in as spending.
@@ -152,7 +151,7 @@ I built the project with **Claude Code** in VS Code, working in conversation:
 
 ## Why this project is interesting to me
 
-**[Edit in your own words.]** My wife and I want to know where our money actually goes. Our spending is spread across a few bank accounts and multiple credit cards, and a spreadsheet never survives past a few weeks and it's annoying to have to enter everything manually. I wanted something that pulls the transactions in on its own, sorts them, and shows me at a glance whether we're within budget. I plan to keep using it after this class, which is why I cared so much about keeping the data private.
+My wife and I want to know where our money actually goes. Our spending is spread across a few bank accounts and multiple credit cards, and a spreadsheet never survives past a few weeks and it's annoying to have to enter everything manually. I wanted something that pulls the transactions in on its own, sorts them, and shows me at a glance whether we're within budget. I plan to keep using it after this class, which is why I cared so much about keeping the data private.
 
 ## Failover, scaling, performance, authentication and concurrency
 
@@ -186,7 +185,7 @@ There is **no login, on purpose**, because it only runs on my own computer:
 
 ## Class channel post
 
-**https://teams.microsoft.com/l/message/19:b7a9fa30a7b445a086318d36000bc4af@thread.tacv2/1796859378528?tenantId=c6fc6e9b-51fb-48a8-b779-9ee564b40413&groupId=a934451f-d246-405c-b387-774fdd5b47c2&parentMessageId=1796859378528&teamName=CS%20452%20(Fall%202026)%20001&channelName=Report%20-%20Final%20Project&createdTime=1796859378528** 
+https://teams.microsoft.com/l/message/19:b7a9fa30a7b445a086318d36000bc4af@thread.tacv2/1796859378528?tenantId=c6fc6e9b-51fb-48a8-b779-9ee564b40413&groupId=a934451f-d246-405c-b387-774fdd5b47c2&parentMessageId=1796859378528&teamName=CS%20452%20(Fall%202026)%20001&channelName=Report%20-%20Final%20Project&createdTime=1796859378528 
 
 ## Share with future students?
 
