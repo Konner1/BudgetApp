@@ -2,6 +2,8 @@
 
 CS 452 Final Project. A private budgeting app for a household.
 
+> This is the initial design from November. The project changed as I built it (no logins or CSV import, a single-user local dashboard, Plaid for bank data). The up-to-date diagrams and description are in [FINAL_REPORT.md](../FINAL_REPORT.md).
+
 ## 1. Project summary
 
 ### Purpose
