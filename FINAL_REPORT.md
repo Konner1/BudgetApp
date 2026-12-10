@@ -4,7 +4,7 @@ CS 452 Final Project · Konner Kinghorn · Repo: https://github.com/Konner1/Budg
 
 ## Project summary
 
-BudgetApp is a private budgeting dashboard that runs on my own computer. It pulls transactions from my banks through Plaid, sorts them into categories (using embedded vectors generated from OpenAI), and shows me where my money went against the budgets I set: a monthly balance sheet, a full-year summary, savings "reservoirs," and net worth.
+BudgetApp is a private budgeting dashboard that runs on my own computer. It pulls transactions from my banks through Plaid, sorts them into categories (using saved stores, keyword rules, and OpenAI for new stores), and shows me where my money went against the budgets I set: a monthly balance sheet, a full-year summary, savings "reservoirs," and net worth.
 
 ## Diagrams
 
